@@ -8,8 +8,9 @@ RUN wget -q -O t.tpz https://github.com/godotengine/godot/releases/download/$V-s
  && mkdir -p /root/.local/share/godot/export_templates/$V.stable \
  && unzip -q -j t.tpz 'templates/web_nothreads_*' -d /root/.local/share/godot/export_templates/$V.stable && rm t.tpz
 COPY . /game
-RUN mkdir /srv/web && godot --headless --path /game --import \
- && godot --headless --path /game --export-release Web /srv/web/index.html && test -f /srv/web/index.wasm
+# Any script error stops the build, so a broken game never goes live.
+RUN mkdir /srv/web && { godot --headless --path /game --import; godot --headless --path /game --export-release Web /srv/web/index.html; } > /tmp/godot.log 2>&1; \
+ cat /tmp/godot.log; ! grep -qE "SCRIPT ERROR|Parse Error" /tmp/godot.log && test -f /srv/web/index.wasm
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libfontconfig1

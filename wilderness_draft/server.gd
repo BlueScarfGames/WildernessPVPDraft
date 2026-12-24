@@ -9,7 +9,7 @@ var tick := 0.0
 
 func _ready() -> void:
 	var peer := WebSocketMultiplayerPeer.new()
-	var error := peer.create_server(9080)
+	var error := peer.create_server(9080, "127.0.0.1")  # only Caddy connects, so host port probes cannot reach it
 	if error != OK:
 		push_error("Cannot listen: %d" % error)
 		get_tree().quit(1)

@@ -290,7 +290,7 @@ func _pick(p, index: int) -> void:
 			if p.hand.is_empty() or p.bag.is_empty():
 				_portal(p, p.bag.pop_back() if p.hand.is_empty() else p.hand.pop_back())
 				continue
-			var slot := randi() % p.hand.size()
+			var slot: int = randi() % p.hand.size()
 			var old: String = p.hand[slot]
 			p.hand[slot] = p.bag.pop_back()
 			_portal(p, old)
