@@ -238,7 +238,7 @@ func _advance(f: Dictionary, text: String) -> void:
 	f.over = a.health <= 0 or b.health <= 0 or (a.queue.is_empty() and b.queue.is_empty())
 	if not f.over and f.turn.queue.is_empty():
 		f.turn = b if f.turn == a else a
-	f.time = 1.5 if f.over else (5.0 if f.turn.peer != 0 else 1.0)
+	f.time = 1.5 if f.over else (7.0 if f.turn.peer != 0 else 1.0)
 	for p in [a, b]:
 		var o = b if p == a else a
 		var row := []

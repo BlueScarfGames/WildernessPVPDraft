@@ -5,6 +5,17 @@ const Scenery = preload("res://scene.gd")
 const CardView = preload("res://card.gd")
 const MainMenu = preload("res://menu.gd")
 const Roster = preload("res://roster.gd")
+const CLASS_TIPS := {
+	"Melee": {
+		"Daggers": "Build stacking dagger combos that deal more damage based on previously using dagger cards.",
+		"Defense": "Stack Defense high to prevent damage, fizzle spells, and deal damage back to enemies."},
+	"Ranged": {
+		"Agility": "A continuously stacking number that carries between combat rounds. It is used as a requirement for cards to activate and in damage calculations.",
+		"Multi-hit Bows": "Stack Multi-attack bows, bow enchantments, and attack count payoffs for big finishers."},
+	"Magic": {
+		"Rune": "A magical resource used to cast cards. If you do not have enough Rune when attempting to cast a card, the card will fizzle. Stack Rune high for powerful cards and combos.",
+		"Hand Manipulation": "Prevent enemies from gaining defense, steal their cards, and play their own hand against them to win."},
+}
 
 var server: Node
 var menu: MainMenu
@@ -121,12 +132,13 @@ func _label(parent: Node, font_size: int) -> Label:
 	parent.add_child(l)
 	return l
 
-func _button(parent: Node, text: String, action: Callable) -> void:
+func _button(parent: Node, text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(145, 90)
 	b.pressed.connect(action)
 	parent.add_child(b)
+	return b
 
 func _card(parent: Node, id: String) -> CardView:
 	var card := CardView.new()
@@ -159,9 +171,28 @@ func _main_menu(message := "") -> void:
 
 func _choose_class() -> void:
 	_screen("Choose your class")
+	var tip := PanelContainer.new()
+	var text := RichTextLabel.new()
+	text.bbcode_enabled = true
+	text.fit_content = true
+	text.custom_minimum_size = Vector2(640, 0)
+	text.add_theme_font_size_override("normal_font_size", 20)
+	text.add_theme_font_size_override("bold_font_size", 22)
+	tip.add_child(text)
 	for c in Cards.STARTERS:
-		_button(row, c, _join.bind(c))
+		var button := _button(row, c, _join.bind(c))
+		button.mouse_entered.connect(_show_tip.bind(tip, text, c))
+		button.mouse_exited.connect(tip.hide)
 	_button(row, "Back", _main_menu)
+	bag_row.add_child(tip)
+	tip.hide()
+
+func _show_tip(tip: PanelContainer, text: RichTextLabel, c: String) -> void:
+	var parts := PackedStringArray()
+	for keyword in CLASS_TIPS[c]:
+		parts.append("[b][color=#ffd85a]%s[/color][/b]\n%s" % [keyword, CLASS_TIPS[c][keyword]])
+	text.text = "\n\n".join(parts)
+	tip.show()
 
 func _join(c: String) -> void:
 	chosen = c
