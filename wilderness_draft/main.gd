@@ -8,12 +8,12 @@ const Roster = preload("res://roster.gd")
 const CLASS_TIPS := {
 	"Melee": {
 		"Daggers": "Build stacking dagger combos that deal more damage based on previously using dagger cards.",
-		"Defense": "Stack Defense high to prevent damage, fizzle spells, and deal damage back to enemies."},
+		"Defense": "Stack Defense high to prevent damage, fizzle spells, and deal damage back to enemies. This resource is lost at the end of combat rounds."},
 	"Ranged": {
 		"Agility": "A continuously stacking number that carries between combat rounds. It is used as a requirement for cards to activate and in damage calculations.",
 		"Multi-hit Bows": "Stack Multi-attack bows, bow enchantments, and attack count payoffs for big finishers."},
 	"Magic": {
-		"Rune": "A magical resource used to cast cards. If you do not have enough Rune when attempting to cast a card, the card will fizzle. Stack Rune high for powerful cards and combos.",
+		"Rune": "A magical resource used to cast cards. If you do not have enough Rune when attempting to cast a card, the card will fizzle. Stack Rune high for powerful cards and combos. This resource is lost at the end of combat rounds.",
 		"Hand Manipulation": "Prevent enemies from gaining defense, steal their cards, and play their own hand against them to win."},
 }
 
