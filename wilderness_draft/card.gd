@@ -1,0 +1,77 @@
+extends Button
+const Cards = preload("res://cards.gd")
+const EDGE := [Color("8a5a2b"), Color("8d949c"), Color("3f7fd1"), Color("3da45a"), Color("9b4fc0")]
+const INK := Color("2a1c0e")
+var id := ""
+var stamp := ""
+var sprite: Texture2D  # held here so it stays in memory while the card is drawn
+
+func setup(card_id: String) -> void:
+	id = card_id
+	var path := "res://art/%s.png" % id
+	if ResourceLoader.exists(path):
+		sprite = load(path)
+	custom_minimum_size = Vector2(145, 196)
+	var tier: int = Cards.DB[id].get("tier", 1)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color("f0e0b8") if state == "hover" else Color("dcc797")
+		box.border_color = Color("ffd85a") if state == "hover" else EDGE[tier - 1]
+		box.set_border_width_all(5)
+		box.set_corner_radius_all(10)
+		add_theme_stylebox_override(state, box)
+
+func _line(y: float, text: String, font_size: int, color := INK) -> void:
+	draw_string(ThemeDB.fallback_font, Vector2(4, y), text, HORIZONTAL_ALIGNMENT_CENTER, size.x - 8, font_size, color)
+
+func _draw() -> void:
+	var lines := Cards.describe(id).split("\n")
+	_line(19, lines[0], 11)
+	draw_rect(Rect2(10, 26, size.x - 20, 74), Color("4b4238"))
+	_art(Vector2(size.x / 2, 63))
+	for i in range(1, lines.size()):
+		_line(100 + i * 14, lines[i], 11)
+	if disabled:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.25))
+	if stamp != "":
+		draw_rect(Rect2(0, 50, size.x, 26), Color("8b1a1a"))
+		_line(68, stamp, 13, Color.WHITE)
+
+func _shape(c: Vector2, points: Array, color: Color) -> void:
+	var moved := PackedVector2Array()
+	for p in points:
+		moved.append(c + p)
+	draw_colored_polygon(moved, color)
+
+# Daggers use the sprites in art/. Everything else is a placeholder icon.
+func _art(c: Vector2) -> void:
+	if sprite:
+		var s := sprite.get_size() * (72.0 / sprite.get_height())
+		draw_texture_rect(sprite, Rect2(c - s / 2, s), false)
+		return
+	var title: String = Cards.DB[id]["name"]
+	var metal: Color = EDGE[int(Cards.DB[id].get("tier", 1)) - 1].lightened(0.25)
+	var wood := Color("9a6b3a")
+	if "Shield" in title:
+		_shape(c, [Vector2(-24, -28), Vector2(24, -28), Vector2(22, 6), Vector2(0, 30), Vector2(-22, 6)], metal)
+		draw_circle(c + Vector2(0, -4), 8, wood)
+	elif "Pickaxe" in title:
+		draw_line(c + Vector2(-16, 28), c + Vector2(10, -14), wood, 7)
+		draw_arc(c + Vector2(-6, 8), 34, -1.9, 0.1, 20, metal, 8)
+	elif "Bow" in title or "Ballista" in title:
+		draw_arc(c + Vector2(-10, 0), 30, -1.2, 1.2, 20, wood, 6)
+		draw_line(c + Vector2(1, -28), c + Vector2(1, 28), Color.WHITE, 1)
+		draw_line(c + Vector2(-22, 0), c + Vector2(32, 0), metal, 3)
+	elif "Sword" in title or "Dagger" in title:
+		draw_line(c + Vector2(-12, 14), c + Vector2(24, -26), metal, 9)
+		draw_line(c + Vector2(-22, 6), c + Vector2(-2, 24), wood, 6)
+		draw_line(c + Vector2(-13, 16), c + Vector2(-26, 30), wood, 7)
+	elif "Staff" in title or "staff" in title:
+		draw_line(c + Vector2(-20, 30), c + Vector2(14, -18), wood, 6)
+		draw_circle(c + Vector2(17, -22), 10, Color("5ad1ff"))
+	elif "Armor" in title or "Torso" in title or "Hood" in title or "Helm" in title or "Cape" in title:
+		_shape(c, [Vector2(-30, -20), Vector2(-10, -28), Vector2(10, -28), Vector2(30, -20), Vector2(22, -4), Vector2(16, -8), Vector2(18, 28), Vector2(-18, 28), Vector2(-16, -8), Vector2(-22, -4)], metal)
+	else:  # spells and items
+		draw_circle(c, 26, Color(metal, 0.35))
+		draw_circle(c, 15, metal)
+		draw_circle(c + Vector2(-5, -5), 5, Color.WHITE)

@@ -1,0 +1,299 @@
+extends Node
+# One server-run match of 8. Clients only ever receive what they may see.
+const Cards = preload("res://cards.gd")
+const Rules = preload("res://rules.gd")
+var send: Callable
+var players: Array = []
+var deck: Array = []
+var offer: Array = []
+var shown: Array = []
+var stamps: Array = []
+var waiting: Array = []
+var fights: Array = []
+var done: Array = []
+var draft_count := 0
+var phase := ""
+var clock := 0.0
+
+func start(humans: Array) -> void:  # [[peer, class], ...]
+	for id in Cards.ids_for_tier(1):
+		for i in Cards.COPIES_IN_SHARED_DECK:
+			deck.append(id)
+	for i in 8:
+		var p := Rules.Player.new()
+		var human := i < humans.size()
+		p.peer = humans[i][0] if human else 0
+		p.cls = humans[i][1] if human else Cards.STARTERS.keys().pick_random()
+		p.name = ("Player %d" if human else "Bot %d") % (i + 1)
+		p.hand.assign(Cards.STARTERS[p.cls])
+		players.append(p)
+	_inventory()
+
+func _alive() -> Array:
+	return players.filter(func(p): return p.health > 0)
+
+func _humans() -> Array:
+	return _alive().filter(func(p): return p.peer != 0)
+
+func _face(p) -> Dictionary:
+	return {"name": p.name, "health": p.health, "cls": p.cls}
+
+func _item(id: String, act: Array, on := true, stamp := "") -> Dictionary:
+	return {"id": id, "act": act, "on": on, "stamp": stamp}
+
+func _tell(p, head: String, info: String, mode: String, data := {}, row := [], bag := [], time := -1.0, extra := {}) -> void:
+	if p.peer == 0:
+		return
+	var lines := PackedStringArray()
+	for o in players:
+		lines.append("%s%s  HP %d  CL %d  AGI %d" % ["> " if o == p else "", o.name, o.health, o.combat_level, o.agility])
+	var state := {"head": head, "info": info, "mode": mode, "data": data, "row": row, "bag": bag,
+		"time": clock if time < 0.0 else time, "board": "\n".join(lines)}
+	state.merge(extra)
+	send.call(p.peer, state)
+
+func drop(peer: int) -> void:  # a disconnected player is played by a bot
+	for p in players:
+		if p.peer == peer:
+			p.peer = 0
+
+func receive(peer: int, msg: Array) -> void:
+	var p = null
+	for o in _humans():
+		if o.peer == peer:
+			p = o
+	if p == null or msg.is_empty():
+		return
+	var n = msg.back()
+	if phase == "combat" and msg.size() == 2 and str(msg[0]) == "play" and typeof(n) == TYPE_INT:
+		for f in fights:
+			if not f.over and f.turn == p and n >= 0 and n < p.queue.size():
+				_play(f, n)
+	elif phase == "draft" and msg.size() == 2 and str(msg[0]) == "pick" and typeof(n) == TYPE_INT:
+		if n >= 0 and n < offer.size():
+			_pick(p, n)
+	elif phase == "inventory" and str(msg[0]) == "ready":
+		if not p in done:
+			done.append(p)
+			_tell(p, "Waiting for other players", "", "bank", {"me": _face(p)})
+	elif phase == "inventory" and msg.size() == 4 and str(msg[0]) == "inv" and not p in done:
+		var from: Array = p.hand if str(msg[1]) == "hand" else p.bag
+		var i = msg[2]
+		if typeof(i) != TYPE_INT or i < 0 or i >= from.size():
+			return
+		if bool(msg[3]):
+			_portal(p, from.pop_at(i))
+		elif is_same(from, p.hand):
+			p.bag.append(p.hand.pop_at(i))
+		elif p.hand.size() < Rules.HAND_SIZE:
+			p.hand.append(p.bag.pop_at(i))
+		_show_inventory(p)
+
+func _process(delta: float) -> void:
+	clock -= delta
+	if phase != "" and not players.any(func(p): return p.peer != 0):
+		queue_free()
+	elif phase == "inventory" and (clock <= 0.0 or _humans().all(func(p): return p in done)):
+		_start_round()
+	elif phase == "combat":
+		for f in fights:
+			f.time -= delta
+			if not f.over and f.time <= 0.0:
+				var i := 0
+				if f.turn.peer == 0:
+					i = Rules.bot_choice(f.turn)
+				else:  # never gamble with the Greataxe on a timeout
+					while i < f.turn.queue.size() - 1 and f.turn.queue[i] == "greataxe":
+						i += 1
+				_play(f, i)
+		if fights.all(func(f): return f.over and f.time <= 0.0):
+			phase = "teleport"
+			clock = 1.5
+			for f in fights:
+				for p in [f.a, f.b]:
+					var other = f.b if p == f.a else f.a
+					_tell(p, "Teleporting...", "", "teleport", {"me": _face(p), "foe": _face(other)})
+	elif phase == "teleport" and clock <= 0.0:
+		_draft()
+	elif phase == "draft":
+		var elapsed := 30.0 - clock
+		var changed := false
+		for e in waiting.duplicate():
+			if not e.open and elapsed >= e.opens:
+				e.open = true
+				changed = true
+			if e.player.peer == 0 and elapsed >= e.bot:
+				var open_slots := range(offer.size()).filter(func(i): return offer[i] != "")
+				if not open_slots.is_empty():
+					_pick(e.player, open_slots.pick_random())
+		if changed:
+			_show_draft()
+		if clock <= 0.0:
+			for id in offer:
+				if id != "":
+					deck.append(id)
+			_inventory()
+
+# --- Inventory ---
+func _inventory() -> void:
+	phase = "inventory"
+	clock = 20.0
+	done.clear()
+	for p in _humans():
+		_show_inventory(p)
+
+func _show_inventory(p) -> void:
+	var row := []
+	var bag := []
+	for i in p.hand.size():
+		row.append(_item(p.hand[i], ["inv", "hand", i]))
+	for i in p.bag.size():
+		bag.append(_item(p.bag[i], ["inv", "bag", i]))
+	_tell(p, "Bank: you are %s" % p.name, "Top: hand (max 5). Bottom: reserve. Max 8 in total.", "bank",
+		{"me": _face(p)}, row, bag, -1.0, {"inventory": true})
+
+func _portal(p, id: String) -> void:
+	deck.append(id)
+	p.combat_level += 1
+	match Cards.DB[id].get("portal", ""):
+		"def": p.start_def += 1
+		"rune": p.start_rune += 1
+		"heal": p.health += 2
+		"agi": p.agility += 1
+		"cl": p.combat_level += 1
+		"food": p.bag.append(Cards.FOODS.pick_random())
+
+# --- Combat ---
+func _start_round() -> void:
+	for p in _humans():
+		while p.hand.size() < Rules.HAND_SIZE and not p.bag.is_empty():
+			p.hand.append(p.bag.pop_front())
+		while p.hand.size() + p.bag.size() > Rules.MAX_CARDS:
+			_portal(p, p.bag.pop_back() if not p.bag.is_empty() else p.hand.pop_back())
+	phase = "combat"
+	fights.clear()
+	var pool := _alive()
+	pool.shuffle()
+	while pool.size() >= 2:
+		var a = pool.pop_back()
+		var b = pool.pop_back()
+		if a.peer == 0 and b.peer == 0:
+			Rules.auto_fight(a, b)
+			continue
+		Rules.start_combat(a)
+		Rules.start_combat(b)
+		var f := {"a": a, "b": b, "turn": Rules.goes_first(a, b), "time": 0.0, "over": false}
+		fights.append(f)
+		_advance(f, "Fight!")
+	for p in pool:
+		_tell(p, "You have no opponent this round", "", "bank", {"me": _face(p)})
+
+func _play(f: Dictionary, index: int) -> void:
+	var a = f.turn
+	var d = f.b if a == f.a else f.a
+	var text := Rules.play(a, d, index)
+	f.turn = Rules.after_play(a, d)
+	_advance(f, text)
+
+func _advance(f: Dictionary, text: String) -> void:
+	var a = f.a
+	var b = f.b
+	f.over = a.health <= 0 or b.health <= 0 or (a.queue.is_empty() and b.queue.is_empty())
+	if not f.over and f.turn.queue.is_empty():
+		f.turn = b if f.turn == a else a
+	f.time = 1.5 if f.over else (5.0 if f.turn.peer != 0 else 1.0)
+	for p in [a, b]:
+		var o = b if p == a else a
+		var row := []
+		for i in p.queue.size():
+			row.append(_item(p.queue[i], ["play", i], not f.over and f.turn == p))
+		var info := "%s\nYou: %d HP, %d DEF, %d Rune, %d AGI\n%s: %d HP, %d DEF, %d Rune, %d cards\nYour effects: %s\nEnemy effects: %s" % [
+			text, p.health, p.defense, p.rune, p.agility, o.name, o.health, o.defense, o.rune, o.queue.size(), p.buffs, o.buffs]
+		_tell(p, "Wilderness: you vs %s" % o.name, info, "wild", {"me": _face(p), "foe": _face(o)}, row, [], f.time,
+			{"splats": [["me", p.splats.duplicate(true)], ["foe", o.splats.duplicate(true)]]})
+	a.splats.clear()
+	b.splats.clear()
+
+# --- Arena draft ---
+func _draft() -> void:
+	for p in players:
+		if p.health <= 0:
+			deck.append_array(p.hand + p.bag)
+			p.hand.clear()
+			p.bag.clear()
+			_tell(p, "You were defeated", "", "bank", {}, [], [], 0.0, {"over": true})
+			p.peer = 0
+	if _alive().size() <= 1:
+		for p in _humans():
+			_tell(p, "Victory!", "", "bank", {"me": _face(p)}, [], [], 0.0, {"over": true})
+		queue_free()
+		phase = ""
+		return
+	draft_count += 1
+	var unlocks := {2: 2, 4: 3, 6: 4, 8: 5}
+	if unlocks.has(draft_count):
+		for id in Cards.ids_for_tier(unlocks[draft_count]):
+			for i in Cards.COPIES_IN_SHARED_DECK:
+				deck.append(id)
+	if draft_count >= 6:
+		var lowest := 3 if draft_count >= 8 else 2
+		deck = deck.filter(func(id): return Cards.DB[id].get("tier", 1) >= lowest)
+	deck.shuffle()
+	offer.clear()
+	while offer.size() < 8 and not deck.is_empty():
+		offer.append(deck.pop_back())
+	shown = offer.duplicate()
+	stamps.clear()
+	stamps.resize(offer.size())
+	stamps.fill("")
+	var order := _alive()
+	order.shuffle()
+	order.sort_custom(func(a, b): return a.health < b.health)
+	waiting.clear()
+	for i in order.size():
+		var opens := 0.0 if order[i].prep else i * 2.0
+		order[i].prep = false
+		waiting.append({"player": order[i], "opens": opens, "bot": opens + randf_range(0.5, 6.0), "open": opens <= 0.0})
+	phase = "draft"
+	clock = 30.0
+	_show_draft()
+
+func _show_draft() -> void:
+	var faces := _alive().map(_face)
+	for p in _humans():
+		var mine := waiting.filter(func(e): return e.player == p)
+		var can: bool = not mine.is_empty() and mine[0].open
+		var row := []
+		for i in shown.size():
+			row.append(_item(shown[i], ["pick", i], can and offer[i] != "", stamps[i]))
+		var info := "Card drafted." if mine.is_empty() else ("Pick now!" if can else "Waiting for your turn to join the draft...")
+		_tell(p, "Marketplace: pick one card", info, "shop", {"players": faces}, row)
+
+func _pick(p, index: int) -> void:
+	var mine := waiting.filter(func(e): return e.player == p)
+	if mine.is_empty() or not mine[0].open or offer[index] == "":
+		return
+	waiting.erase(mine[0])
+	var id: String = offer[index]
+	offer[index] = ""
+	stamps[index] = "Taken by %s" % p.name
+	if p.hand.size() < Rules.HAND_SIZE:
+		p.hand.append(id)
+	else:
+		p.bag.append(id)
+	if p.peer == 0:  # bots portal weeds and swap new cards in
+		if Cards.DB[id].has("portal"):
+			p.hand.erase(id)
+			p.bag.erase(id)
+			_portal(p, id)
+		while p.hand.size() + p.bag.size() > Rules.MAX_CARDS:
+			if p.hand.is_empty() or p.bag.is_empty():
+				_portal(p, p.bag.pop_back() if p.hand.is_empty() else p.hand.pop_back())
+				continue
+			var slot := randi() % p.hand.size()
+			var old: String = p.hand[slot]
+			p.hand[slot] = p.bag.pop_back()
+			_portal(p, old)
+	if waiting.is_empty() or offer.all(func(c): return c == ""):
+		clock = minf(clock, 1.5)
+	_show_draft()

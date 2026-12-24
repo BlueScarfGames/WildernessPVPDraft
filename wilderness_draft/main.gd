@@ -1,0 +1,179 @@
+extends Control
+# Browser client (and the entry point for the server, started with -- --server).
+const Cards = preload("res://cards.gd")
+const Scenery = preload("res://scene.gd")
+const CardView = preload("res://card.gd")
+
+var server: Node
+var chosen := ""
+var state := {}
+var portal := false
+var time_left := 0.0
+var title: Label
+var clock: Label
+var board: Label
+var info: Label
+var art: Scenery
+var row: HFlowContainer
+var bag_row: HFlowContainer
+var gallery: ScrollContainer
+
+@rpc("any_peer", "call_remote", "reliable")
+func to_server(msg: Array) -> void:
+	if server:
+		server.receive(multiplayer.get_remote_sender_id(), msg)
+
+@rpc("authority", "call_remote", "reliable")
+func to_client(new_state: Dictionary) -> void:
+	state = new_state
+	time_left = state.time
+	_render()
+	for s in state.get("splats", []):
+		art.add_splats(s[0], s[1])
+
+func _ready() -> void:
+	if "--server" in OS.get_cmdline_user_args():
+		server = load("res://server.gd").new()
+		add_child(server)
+		return
+	var box := VBoxContainer.new()
+	add_child(box)
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 20)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 30)
+	box.add_child(header)
+	title = _label(header, 28)
+	clock = _label(header, 24)
+	var top := HBoxContainer.new()
+	box.add_child(top)
+	art = Scenery.new()
+	art.custom_minimum_size = Vector2(0, 230)
+	art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	art.clip_contents = true
+	top.add_child(art)
+	board = _label(top, 14)
+	info = _label(box, 15)
+	row = HFlowContainer.new()
+	box.add_child(row)
+	bag_row = HFlowContainer.new()
+	box.add_child(bag_row)
+	gallery = ScrollContainer.new()
+	gallery.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	gallery.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(gallery)
+	multiplayer.connected_to_server.connect(func(): to_server.rpc_id(1, ["join", chosen]))
+	multiplayer.connection_failed.connect(_main_menu.bind("Could not reach the server."))
+	multiplayer.server_disconnected.connect(_main_menu.bind("Connection lost."))
+	_main_menu()
+
+func _process(delta: float) -> void:
+	if clock:
+		time_left -= delta
+		clock.text = "%.1fs" % time_left if time_left > 0.0 else ""
+
+func _label(parent: Node, font_size: int) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", font_size)
+	parent.add_child(l)
+	return l
+
+func _button(parent: Node, text: String, action: Callable) -> void:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(145, 90)
+	b.pressed.connect(action)
+	parent.add_child(b)
+
+func _card(parent: Node, id: String) -> CardView:
+	var card := CardView.new()
+	card.setup(id)
+	parent.add_child(card)
+	return card
+
+func _screen(heading: String) -> void:
+	title.text = heading
+	info.text = ""
+	board.text = ""
+	art.get_parent().show()
+	gallery.hide()
+	for container in [row, bag_row, gallery]:
+		for child in container.get_children():
+			child.queue_free()
+
+# --- Menus ---
+func _main_menu(message := "") -> void:
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	time_left = 0.0
+	_screen("Wilderness Draft")
+	info.text = message
+	art.show_scene("bank")
+	_button(row, "Matchmake", _choose_class)
+	_button(row, "All Cards", _show_gallery)
+
+func _choose_class() -> void:
+	_screen("Choose your class")
+	for c in Cards.STARTERS:
+		_button(row, c, _join.bind(c))
+	_button(row, "Back", _main_menu)
+
+func _join(c: String) -> void:
+	chosen = c
+	_screen("Connecting...")
+	_button(row, "Cancel", _main_menu)
+	var url := "ws://127.0.0.1:9080"
+	if OS.has_feature("web"):
+		url = JavaScriptBridge.eval("(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws'")
+	var peer := WebSocketMultiplayerPeer.new()
+	if peer.create_client(url) != OK:
+		_main_menu("Could not reach the server.")
+		return
+	multiplayer.multiplayer_peer = peer
+
+func _show_gallery() -> void:
+	_screen("All Cards")
+	art.get_parent().hide()
+	gallery.show()
+	_button(row, "Back", _main_menu)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gallery.add_child(list)
+	for tier in [1, 2, 3, 4, 5]:
+		_label(list, 22).text = "Power %d" % tier
+		var flow := HFlowContainer.new()
+		list.add_child(flow)
+		for id in Cards.ids_for_tier(tier):
+			_card(flow, id).mouse_filter = Control.MOUSE_FILTER_PASS
+
+# --- In a match ---
+func _render() -> void:
+	_screen(state.head)
+	info.text = state.info
+	board.text = state.board
+	var data: Dictionary = state.data.duplicate()
+	data["portal"] = portal
+	art.show_scene(state.mode, data)
+	for pair in [[row, state.row], [bag_row, state.bag]]:
+		for item in pair[1]:
+			var card := _card(pair[0], item.id)
+			card.disabled = not item.on
+			card.stamp = item.stamp
+			card.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+			card.pressed.connect(_act.bind(item.act))
+	if state.has("inventory"):
+		info.text += "\nPORTAL OPEN: click a card to toss it." if portal else "\nClick a card to move it."
+		_button(bag_row, "Close portal" if portal else "Open portal", _toggle_portal)
+		_button(bag_row, "Ready", _act.bind(["ready"]))
+	if state.has("over"):
+		_button(row, "Main menu", _main_menu)
+	elif state.head == "Matchmaking...":
+		_button(row, "Cancel", _main_menu)
+
+func _toggle_portal() -> void:
+	portal = not portal
+	_render()
+
+func _act(act: Array) -> void:
+	var msg := act.duplicate()
+	if msg[0] == "inv":
+		msg.append(portal)
+	to_server.rpc_id(1, msg)
