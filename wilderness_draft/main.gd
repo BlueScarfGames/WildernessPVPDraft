@@ -3,8 +3,10 @@ extends Control
 const Cards = preload("res://cards.gd")
 const Scenery = preload("res://scene.gd")
 const CardView = preload("res://card.gd")
+const MainMenu = preload("res://menu.gd")
 
 var server: Node
+var menu: MainMenu
 var chosen := ""
 var state := {}
 var portal := false
@@ -62,10 +64,41 @@ func _ready() -> void:
 	gallery.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	gallery.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	box.add_child(gallery)
+	menu = MainMenu.new()
+	add_child(menu)
+	menu.start_pressed.connect(_choose_class)
+	menu.cards_pressed.connect(_show_gallery)
 	multiplayer.connected_to_server.connect(func(): to_server.rpc_id(1, ["join", chosen]))
 	multiplayer.connection_failed.connect(_main_menu.bind("Could not reach the server."))
 	multiplayer.server_disconnected.connect(_main_menu.bind("Connection lost."))
 	_main_menu()
+	_splash()
+
+# Studio logo on white, then a fade into the menu. A click skips it.
+func _splash() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var cover := ColorRect.new()
+	cover.color = Color.WHITE
+	layer.add_child(cover)
+	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var logo := TextureRect.new()
+	logo.texture = load("res://art/studio_logo.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cover.add_child(logo)
+	logo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 160)
+	logo.modulate.a = 0.0
+	var tween := create_tween()
+	tween.tween_property(logo, "modulate:a", 1.0, 0.5)
+	tween.tween_interval(1.3)
+	tween.tween_property(cover, "modulate:a", 0.0, 0.7)
+	tween.tween_callback(layer.queue_free)
+	cover.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.pressed:
+			tween.kill()
+			layer.queue_free())
 
 func _process(delta: float) -> void:
 	if clock:
@@ -96,6 +129,8 @@ func _card(parent: Node, id: String) -> CardView:
 
 func _screen(heading: String) -> void:
 	title.text = heading
+	if menu:
+		menu.hide()
 	join_in = 0.0
 	info.text = ""
 	board.text = ""
@@ -110,10 +145,8 @@ func _main_menu(message := "") -> void:
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	time_left = 0.0
 	_screen("Wilderness Draft")
-	info.text = message
-	art.show_scene("bank")
-	_button(row, "Matchmake", _choose_class)
-	_button(row, "All Cards", _show_gallery)
+	menu.message.text = message
+	menu.show()
 
 func _choose_class() -> void:
 	_screen("Choose your class")
