@@ -266,8 +266,11 @@ func _show_draft() -> void:
 		var row := []
 		for i in shown.size():
 			row.append(_item(shown[i], ["pick", i], can and offer[i] != "", stamps[i]))
-		var info := "Card drafted." if mine.is_empty() else ("Pick now!" if can else "Waiting for your turn to join the draft...")
-		_tell(p, "Marketplace: pick one card", info, "shop", {"players": faces}, row)
+		var info := "Card drafted." if mine.is_empty() else ("Pick now!" if can else "")
+		var extra := {}
+		if not mine.is_empty() and not can:
+			extra["join_in"] = mine[0].opens - (30.0 - clock)
+		_tell(p, "Marketplace: pick one card", info, "shop", {"players": faces}, row, [], -1.0, extra)
 
 func _pick(p, index: int) -> void:
 	var mine := waiting.filter(func(e): return e.player == p)

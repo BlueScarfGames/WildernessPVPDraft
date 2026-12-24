@@ -9,6 +9,7 @@ var chosen := ""
 var state := {}
 var portal := false
 var time_left := 0.0
+var join_in := 0.0  # seconds until this player may draft
 var title: Label
 var clock: Label
 var board: Label
@@ -70,6 +71,9 @@ func _process(delta: float) -> void:
 	if clock:
 		time_left -= delta
 		clock.text = "%.1fs" % time_left if time_left > 0.0 else ""
+	if join_in > 0.0:
+		join_in -= delta
+		info.text = "Time until you may draft: %.1fs" % maxf(join_in, 0.0)
 
 func _label(parent: Node, font_size: int) -> Label:
 	var l := Label.new()
@@ -92,6 +96,7 @@ func _card(parent: Node, id: String) -> CardView:
 
 func _screen(heading: String) -> void:
 	title.text = heading
+	join_in = 0.0
 	info.text = ""
 	board.text = ""
 	art.get_parent().show()
@@ -148,6 +153,9 @@ func _show_gallery() -> void:
 func _render() -> void:
 	_screen(state.head)
 	info.text = state.info
+	join_in = state.get("join_in", 0.0)
+	if join_in > 0.0:
+		info.text = "Time until you may draft: %.1fs" % join_in
 	board.text = state.board
 	var data: Dictionary = state.data.duplicate()
 	data["portal"] = portal
