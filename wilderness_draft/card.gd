@@ -2,6 +2,9 @@ extends Button
 const Cards = preload("res://cards.gd")
 const EDGE := [Color("8a5a2b"), Color("8d949c"), Color("3f7fd1"), Color("3da45a"), Color("9b4fc0")]
 const INK := Color("2a1c0e")
+const ZOOM := 3.0
+var zoom := 1.0
+var popup: CanvasLayer
 var id := ""
 var stamp := ""
 var sprite: Texture2D  # held here so it stays in memory while the card is drawn
@@ -11,30 +14,70 @@ func setup(card_id: String) -> void:
 	var path := "res://art/%s.png" % id
 	if ResourceLoader.exists(path):
 		sprite = load(path)
-	custom_minimum_size = Vector2(145, 196)
+	custom_minimum_size = Vector2(145, 196) * zoom
 	var tier: int = Cards.DB[id].get("tier", 1)
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		var box := StyleBoxFlat.new()
 		box.bg_color = Color("f0e0b8") if state == "hover" else Color("dcc797")
 		box.border_color = Color("ffd85a") if state == "hover" else EDGE[tier - 1]
-		box.set_border_width_all(5)
-		box.set_corner_radius_all(10)
+		box.set_border_width_all(int(5 * zoom))
+		box.set_corner_radius_all(int(10 * zoom))
 		add_theme_stylebox_override(state, box)
 
+func _ready() -> void:
+	if zoom > 1.0:
+		return
+	mouse_entered.connect(_show_preview)
+	mouse_exited.connect(_hide_preview)
+	# Cards get rebuilt during a match: reopen if the mouse is already here.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_visible_in_tree() and get_global_rect().has_point(get_global_mouse_position()):
+		_show_preview()
+
+# A click-through copy on the far side of the screen, so it never covers
+# the card you are on or its neighbours, and never blocks the mouse.
+func _show_preview() -> void:
+	_hide_preview()
+	popup = CanvasLayer.new()
+	popup.layer = 5
+	add_child(popup)
+	var big = get_script().new()
+	big.zoom = ZOOM
+	big.setup(id)
+	big.stamp = stamp
+	big.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	popup.add_child(big)
+	var screen := get_viewport_rect().size
+	var mine := get_global_rect()
+	var large: Vector2 = big.custom_minimum_size
+	big.size = large
+	var x := screen.x - large.x - 8 if mine.get_center().x < screen.x / 2 else 8.0
+	var y := clampf(mine.get_center().y - large.y / 2, 8.0, screen.y - large.y - 8)
+	big.position = Vector2(x, y)
+
+func _hide_preview() -> void:
+	if is_instance_valid(popup):
+		popup.queue_free()
+	popup = null
+
+# Text is drawn at its real size so the preview stays sharp.
 func _line(y: float, text: String, font_size: int, color := INK) -> void:
-	draw_string(ThemeDB.fallback_font, Vector2(4, y), text, HORIZONTAL_ALIGNMENT_CENTER, size.x - 8, font_size, color)
+	draw_string(ThemeDB.fallback_font, Vector2(4, y) * zoom, text, HORIZONTAL_ALIGNMENT_CENTER, size.x - 8 * zoom, int(font_size * zoom), color)
 
 func _draw() -> void:
 	var lines := Cards.describe(id).split("\n")
 	_line(19, lines[0], 11)
-	draw_rect(Rect2(10, 26, size.x - 20, 74), Color("4b4238"))
-	_art(Vector2(size.x / 2, 63))
+	draw_rect(Rect2(Vector2(10, 26) * zoom, Vector2(size.x - 20 * zoom, 74 * zoom)), Color("4b4238"))
+	draw_set_transform(Vector2(size.x / 2, 63 * zoom), 0.0, Vector2(zoom, zoom))
+	_art(Vector2.ZERO)
+	draw_set_transform(Vector2.ZERO)
 	for i in range(1, lines.size()):
 		_line(100 + i * 14, lines[i], 11)
 	if disabled:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.25))
 	if stamp != "":
-		draw_rect(Rect2(0, 50, size.x, 26), Color("8b1a1a"))
+		draw_rect(Rect2(0, 50 * zoom, size.x, 26 * zoom), Color("8b1a1a"))
 		_line(68, stamp, 13, Color.WHITE)
 
 func _shape(c: Vector2, points: Array, color: Color) -> void:
