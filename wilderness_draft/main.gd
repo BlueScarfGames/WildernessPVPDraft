@@ -4,6 +4,7 @@ const Cards = preload("res://cards.gd")
 const Scenery = preload("res://scene.gd")
 const CardView = preload("res://card.gd")
 const MainMenu = preload("res://menu.gd")
+const Roster = preload("res://roster.gd")
 
 var server: Node
 var menu: MainMenu
@@ -14,7 +15,8 @@ var time_left := 0.0
 var join_in := 0.0  # seconds until this player may draft
 var title: Label
 var clock: Label
-var board: Label
+var roster: Roster
+var watching := -1
 var info: Label
 var art: Scenery
 var row: HFlowContainer
@@ -42,6 +44,7 @@ func _ready() -> void:
 	var box := VBoxContainer.new()
 	add_child(box)
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 20)
+	box.offset_right = -230.0  # leaves room for the player icons
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 30)
 	box.add_child(header)
@@ -54,7 +57,6 @@ func _ready() -> void:
 	art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	art.clip_contents = true
 	top.add_child(art)
-	board = _label(top, 14)
 	info = _label(box, 15)
 	row = HFlowContainer.new()
 	box.add_child(row)
@@ -64,6 +66,11 @@ func _ready() -> void:
 	gallery.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	gallery.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	box.add_child(gallery)
+	roster = Roster.new()
+	roster.position = Vector2(1060, 30)
+	roster.size = Vector2(200, 820)
+	add_child(roster)
+	roster.chosen.connect(func(i): to_server.rpc_id(1, ["watch", i]))
 	menu = MainMenu.new()
 	add_child(menu)
 	menu.start_pressed.connect(_choose_class)
@@ -133,7 +140,9 @@ func _screen(heading: String) -> void:
 		menu.hide()
 	join_in = 0.0
 	info.text = ""
-	board.text = ""
+	roster.hide()
+	row.custom_minimum_size.x = 0.0
+	row.size_flags_horizontal = Control.SIZE_FILL
 	art.get_parent().show()
 	gallery.hide()
 	for container in [row, bag_row, gallery]:
@@ -189,7 +198,16 @@ func _render() -> void:
 	join_in = state.get("join_in", 0.0)
 	if join_in > 0.0:
 		info.text = "Time until you may draft: %.1fs" % join_in
-	board.text = state.board
+	var spectating: bool = state.has("spectating")
+	if state.has("roster"):
+		roster.update(state.roster, state.you, state.view, spectating)
+		roster.show()
+	if state.has("view") and state.view != watching:
+		watching = state.view
+		art.splats.clear()
+	if state.mode == "shop":  # two rows of four
+		row.custom_minimum_size.x = 600.0
+		row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var data: Dictionary = state.data.duplicate()
 	data["portal"] = portal
 	art.show_scene(state.mode, data)
@@ -206,6 +224,8 @@ func _render() -> void:
 		_button(bag_row, "Ready", _act.bind(["ready"]))
 	if state.has("over"):
 		_button(row, "Main menu", _main_menu)
+	elif spectating:
+		_button(row, "Leave match", _main_menu)
 	elif state.head == "Matchmaking...":
 		_button(row, "Cancel", _main_menu)
 

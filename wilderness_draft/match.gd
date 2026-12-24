@@ -14,6 +14,8 @@ var done: Array = []
 var draft_count := 0
 var phase := ""
 var clock := 0.0
+var spectators := {}  # peer -> {view, me}
+var last := {}        # player index -> their latest screen
 
 func start(humans: Array) -> void:  # [[peer, class], ...]
 	for id in Cards.ids_for_tier(1):
@@ -42,22 +44,57 @@ func _item(id: String, act: Array, on := true, stamp := "") -> Dictionary:
 	return {"id": id, "act": act, "on": on, "stamp": stamp}
 
 func _tell(p, head: String, info: String, mode: String, data := {}, row := [], bag := [], time := -1.0, extra := {}) -> void:
-	if p.peer == 0:
-		return
-	var lines := PackedStringArray()
+	var index := players.find(p)
+	var roster := []
 	for o in players:
-		lines.append("%s%s  HP %d  CL %d  AGI %d" % ["> " if o == p else "", o.name, o.health, o.combat_level, o.agility])
+		roster.append({"name": o.name, "hp": o.health, "cl": o.combat_level, "agi": o.agility, "cls": o.cls})
 	var state := {"head": head, "info": info, "mode": mode, "data": data, "row": row, "bag": bag,
-		"time": clock if time < 0.0 else time, "board": "\n".join(lines)}
+		"time": clock if time < 0.0 else time, "roster": roster, "you": index, "view": index}
 	state.merge(extra)
-	send.call(p.peer, state)
+	last[index] = {"state": state, "at": Time.get_ticks_msec()}  # kept for spectators, bots too
+	if p.peer != 0:
+		send.call(p.peer, state)
+	for peer in spectators:
+		if spectators[peer].view == index:
+			send.call(peer, _spectator_state(peer, state, 0.0))
+
+# The watched player's screen, made read-only.
+func _spectator_state(peer: int, state: Dictionary, age: float) -> Dictionary:
+	var s := state.duplicate(true)
+	var watched = players[spectators[peer].view]
+	for item in s.row + s.bag:
+		item.on = false
+	s.erase("inventory")
+	s.erase("join_in")
+	if age > 0.0:
+		s.erase("splats")
+	s.time = maxf(s.time - age, 0.0)
+	s.head = "Watching %s: %s" % [watched.name, s.head.replace("you vs", "vs").replace("you are " + watched.name, "cards")]
+	if s.mode == "shop" or s.mode == "bank":
+		s.info = "Click a player on the right to switch view."
+	else:
+		s.info = s.info.replace("\nYou: ", "\n%s: " % watched.name).replace("Your effects", "%s's effects" % watched.name)
+	s.spectating = true
+	s.you = spectators[peer].me
+	return s
+
+func _watch(peer: int, index: int) -> void:
+	spectators[peer].view = index
+	if last.has(index):
+		send.call(peer, _spectator_state(peer, last[index].state, (Time.get_ticks_msec() - last[index].at) / 1000.0))
 
 func drop(peer: int) -> void:  # a disconnected player is played by a bot
+	spectators.erase(peer)
 	for p in players:
 		if p.peer == peer:
 			p.peer = 0
 
 func receive(peer: int, msg: Array) -> void:
+	if spectators.has(peer):
+		if msg.size() == 2 and str(msg[0]) == "watch" and typeof(msg[1]) == TYPE_INT:
+			if msg[1] >= 0 and msg[1] < players.size() and players[msg[1]].health > 0:
+				_watch(peer, msg[1])
+		return
 	var p = null
 	for o in _humans():
 		if o.peer == peer:
@@ -91,9 +128,9 @@ func receive(peer: int, msg: Array) -> void:
 
 func _process(delta: float) -> void:
 	clock -= delta
-	if phase != "" and not players.any(func(p): return p.peer != 0):
+	if phase != "" and spectators.is_empty() and not players.any(func(p): return p.peer != 0):
 		queue_free()
-	elif phase == "inventory" and (clock <= 0.0 or _humans().all(func(p): return p in done)):
+	elif phase == "inventory" and (clock <= 0.0 or (not _humans().is_empty() and _humans().all(func(p): return p in done))):
 		_start_round()
 	elif phase == "combat":
 		for f in fights:
@@ -137,9 +174,9 @@ func _process(delta: float) -> void:
 # --- Inventory ---
 func _inventory() -> void:
 	phase = "inventory"
-	clock = 20.0
+	clock = 20.0 if not _humans().is_empty() else 4.0
 	done.clear()
-	for p in _humans():
+	for p in _alive():
 		_show_inventory(p)
 
 func _show_inventory(p) -> void:
@@ -177,7 +214,7 @@ func _start_round() -> void:
 	while pool.size() >= 2:
 		var a = pool.pop_back()
 		var b = pool.pop_back()
-		if a.peer == 0 and b.peer == 0:
+		if a.peer == 0 and b.peer == 0 and spectators.is_empty():
 			Rules.auto_fight(a, b)
 			continue
 		Rules.start_combat(a)
@@ -214,20 +251,45 @@ func _advance(f: Dictionary, text: String) -> void:
 	a.splats.clear()
 	b.splats.clear()
 
+func _finish(ranked: Array) -> void:
+	var winner: String = "Nobody" if ranked.is_empty() else ranked[0].name
+	var everyone: Array = spectators.keys()
+	spectators.clear()
+	for p in players:
+		if p.peer != 0:
+			everyone.append(p.peer)
+	var roster := []
+	for o in players:
+		roster.append({"name": o.name, "hp": o.health, "cl": o.combat_level, "agi": o.agility, "cls": o.cls})
+	for peer in everyone:
+		send.call(peer, {"head": "%s wins!" % winner, "info": "", "mode": "bank", "data": {}, "row": [], "bag": [],
+			"time": 0.0, "roster": roster, "you": -1, "view": -1, "over": true})
+	phase = ""
+	queue_free()
+
 # --- Arena draft ---
 func _draft() -> void:
-	for p in players:
-		if p.health <= 0:
-			deck.append_array(p.hand + p.bag)
-			p.hand.clear()
-			p.bag.clear()
-			_tell(p, "You were defeated", "", "bank", {}, [], [], 0.0, {"over": true})
+	var out: Array = []  # peers eliminated this round
+	for i in players.size():
+		var p = players[i]
+		if p.health > 0:
+			continue
+		deck.append_array(p.hand + p.bag)
+		p.hand.clear()
+		p.bag.clear()
+		if p.peer != 0:
+			out.append([p.peer, i])
 			p.peer = 0
-	if _alive().size() <= 1:
-		for p in _humans():
-			_tell(p, "Victory!", "", "bank", {"me": _face(p)}, [], [], 0.0, {"over": true})
-		queue_free()
-		phase = ""
+	var ranked := _alive()
+	ranked.sort_custom(func(a, b): return a.health > b.health)
+	var leader := 0 if ranked.is_empty() else players.find(ranked[0])
+	for entry in out:
+		spectators[entry[0]] = {"view": leader, "me": entry[1]}
+	for peer in spectators:
+		if players[spectators[peer].view].health <= 0:
+			spectators[peer].view = leader
+	if ranked.size() <= 1:
+		_finish(ranked)
 		return
 	draft_count += 1
 	var unlocks := {2: 2, 4: 3, 6: 4, 8: 5}
@@ -260,7 +322,7 @@ func _draft() -> void:
 
 func _show_draft() -> void:
 	var faces := _alive().map(_face)
-	for p in _humans():
+	for p in _alive():
 		var mine := waiting.filter(func(e): return e.player == p)
 		var can: bool = not mine.is_empty() and mine[0].open
 		var row := []
