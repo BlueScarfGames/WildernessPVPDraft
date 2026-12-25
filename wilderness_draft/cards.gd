@@ -81,6 +81,10 @@ const DB := {
 	"tea": {"name": "Gods Tea", "tier": 3, "heal": 5, "agility": 5, "defense": 5, "consume": true, "text": "Single use"},
 	"coconut": {"name": "Party Coconut", "tier": 3, "heal": 2, "consume": true, "coconut": true, "text": "Gain a random Weed\nSingle use"},
 	"seaweed": {"name": "Edible Seaweed", "tier": 3, "portal": "food", "text": "Portal: gain a\nrandom food"},
+	"simple_ring": {"name": "Simple Ring", "tier": 1, "consume": true, "grants": 2, "text": "Gain a random\nPower 2 card\nSingle use"},
+	"holy_ring": {"name": "Holy Ring", "tier": 2, "consume": true, "grants": 3, "text": "Gain a random\nPower 3 card\nSingle use"},
+	"power_ring": {"name": "Power Ring", "tier": 3, "consume": true, "grants": 4, "text": "Gain a random\nPower 4 card\nSingle use"},
+	"glory_ring": {"name": "Glory Ring", "tier": 4, "consume": true, "grants": 5, "text": "Gain a random\nPower 5 card\nSingle use"},
 }
 const WEEDS := ["hardsteel", "magiflicker", "vitalis", "quickster", "bulkirm"]
 const FOODS := ["coconut", "tea", "pizza", "squid", "lobster", "crab"]

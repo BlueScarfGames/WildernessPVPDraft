@@ -202,7 +202,7 @@ func _portal(p, id: String) -> void:
 
 # --- Combat ---
 func _start_round() -> void:
-	for p in _humans():
+	for p in _alive():
 		while p.hand.size() < Rules.HAND_SIZE and not p.bag.is_empty():
 			p.hand.append(p.bag.pop_front())
 		while p.hand.size() + p.bag.size() > Rules.MAX_CARDS:

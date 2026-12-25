@@ -149,7 +149,10 @@ func _art(c: Vector2) -> void:
 	var title: String = Cards.DB[id]["name"]
 	var metal: Color = EDGE[int(Cards.DB[id].get("tier", 1)) - 1].lightened(0.25)
 	var wood := Color("9a6b3a")
-	if "Shield" in title:
+	if title.ends_with(" Ring"):
+		draw_arc(c + Vector2(0, 6), 22, 0.0, TAU, 32, metal, 8)
+		draw_circle(c + Vector2(0, -18), 9, Color("e0445c"))
+	elif "Shield" in title:
 		_shape(c, [Vector2(-24, -28), Vector2(24, -28), Vector2(22, 6), Vector2(0, 30), Vector2(-22, 6)], metal)
 		draw_circle(c + Vector2(0, -4), 8, wood)
 	elif "Pickaxe" in title:

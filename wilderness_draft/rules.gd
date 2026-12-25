@@ -211,6 +211,9 @@ static func play(a: Player, d: Player, index: int) -> String:
 			a.pizza_copied = true
 			a.queue.append(id)
 			a.stolen.append(id)
+		if c.has("grants"):
+			a.bag.append(Cards.ids_for_tier(c["grants"]).pick_random())
+			note += " - gained a Power %d card" % c["grants"]
 		if c.has("coconut"):
 			a.bag.append(Cards.WEEDS.pick_random())
 		if c.has("reanimate") and a.first_card != "":
