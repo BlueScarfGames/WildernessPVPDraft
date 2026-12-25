@@ -7,6 +7,7 @@ var mode := "bank"
 var data := {}
 var t := 0.0
 var splats: Array = []
+signal dropped(act: Array)
 const SPLAT_LIFE := 1.4
 
 # Each splat picks the random body spot farthest from the ones still showing.
@@ -50,6 +51,15 @@ func _draw_splat(center: Vector2, s: Dictionary) -> void:
 		draw_colored_polygon(points, Color(color, alpha))
 	_text(center + Vector2(1, 7), str(s["value"]), 17, Color(0, 0, 0, alpha))
 	_text(center + Vector2(0, 6), str(s["value"]), 17, Color(1, 1, 1, alpha))
+
+func _portal_at() -> Vector2:
+	return Vector2(size.x * 0.83, size.y * 0.55)
+
+func _can_drop_data(at: Vector2, drag: Variant) -> bool:
+	return mode == "bank" and drag is Dictionary and drag.has("act") and at.distance_to(_portal_at()) < 95.0
+
+func _drop_data(_at: Vector2, drag: Variant) -> void:
+	dropped.emit(drag["act"])
 
 func show_scene(new_mode: String, new_data := {}) -> void:
 	if new_mode != mode:
@@ -121,10 +131,10 @@ func _draw() -> void:
 			draw_rect(Rect2(x - 5, h * 0.7 - 26, 120, 10), Color("7a5230"))
 		var me = data.get("me")
 		_person(Vector2(w * 0.55, ground), Color("a33b2b"), me.cls if me else "")
-		var portal := Vector2(w * 0.83, h * 0.55)
-		draw_circle(portal, 55, Color(PURPLE, 0.8 if data.get("portal", false) else 0.3))
+		var portal := _portal_at()
+		draw_circle(portal, 65, Color(PURPLE, 0.8 if get_viewport().gui_is_dragging() else 0.3))
 		_spiral(portal)
-		_text(Vector2(portal.x, h - 12), "Combat Level portal")
+		_text(Vector2(portal.x, h - 12), "Drag cards here: +1 Combat Level")
 	elif mode == "wild" or mode == "teleport":
 		draw_rect(Rect2(0, 0, w, h), Color("3a3340"))
 		draw_rect(Rect2(0, h * 0.65, w, h * 0.35), Color("4d4232"))

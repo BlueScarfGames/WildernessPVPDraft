@@ -5,6 +5,7 @@ const INK := Color("2a1c0e")
 const ZOOM := 3.0
 var zoom := 1.0
 var popup: CanvasLayer
+var drag_act: Array = []  # set on bank cards, which can be dragged
 var id := ""
 var stamp := ""
 var sprite: Texture2D  # held here so it stays in memory while the card is drawn
@@ -25,7 +26,7 @@ func setup(card_id: String) -> void:
 		add_theme_stylebox_override(state, box)
 
 func _ready() -> void:
-	if zoom > 1.0:
+	if zoom != 1.0:
 		return
 	mouse_entered.connect(_show_preview)
 	mouse_exited.connect(_hide_preview)
@@ -39,6 +40,8 @@ func _ready() -> void:
 # the card you are on or its neighbours, and never blocks the mouse.
 func _show_preview() -> void:
 	_hide_preview()
+	if get_viewport().gui_is_dragging():
+		return
 	popup = CanvasLayer.new()
 	popup.layer = 5
 	add_child(popup)
@@ -60,6 +63,17 @@ func _hide_preview() -> void:
 	if is_instance_valid(popup):
 		popup.queue_free()
 	popup = null
+
+func _get_drag_data(_at: Vector2) -> Variant:
+	if drag_act.is_empty():
+		return null
+	_hide_preview()
+	var ghost = get_script().new()
+	ghost.zoom = 0.75
+	ghost.setup(id)
+	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_drag_preview(ghost)
+	return {"act": drag_act}
 
 # Text is drawn at its real size so the preview stays sharp.
 func _line(y: float, text: String, font_size: int, color := INK) -> void:

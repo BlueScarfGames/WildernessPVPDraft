@@ -21,7 +21,6 @@ var server: Node
 var menu: MainMenu
 var chosen := ""
 var state := {}
-var portal := false
 var time_left := 0.0
 var join_in := 0.0  # seconds until this player may draft
 var title: Label
@@ -42,8 +41,6 @@ func to_server(msg: Array) -> void:
 @rpc("authority", "call_remote", "reliable")
 func to_client(new_state: Dictionary) -> void:
 	state = new_state
-	if not state.has("inventory"):
-		portal = false  # so every visit to the bank starts with it closed
 	time_left = state.time
 	_render()
 	for s in state.get("splats", []):
@@ -69,6 +66,7 @@ func _ready() -> void:
 	art.custom_minimum_size = Vector2(0, 230)
 	art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	art.clip_contents = true
+	art.dropped.connect(_drop_in_portal)
 	top.add_child(art)
 	info = _label(box, 15)
 	row = HFlowContainer.new()
@@ -242,18 +240,19 @@ func _render() -> void:
 		row.custom_minimum_size.x = 600.0
 		row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var data: Dictionary = state.data.duplicate()
-	data["portal"] = portal
 	art.show_scene(state.mode, data)
 	for pair in [[row, state.row], [bag_row, state.bag]]:
 		for item in pair[1]:
 			var card := _card(pair[0], item.id)
 			card.disabled = not item.on
 			card.stamp = item.stamp
-			card.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+			if state.has("inventory"):
+				card.drag_act = item.act  # a click moves it, a drag can portal it
+			else:
+				card.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 			card.pressed.connect(_act.bind(item.act))
 	if state.has("inventory"):
-		info.text += "\nPORTAL OPEN: click a card to toss it." if portal else "\nClick a card to move it."
-		_button(bag_row, "Close portal" if portal else "Open portal", _toggle_portal)
+		info.text += "\nClick a card to move it. Drag it into the portal to toss it for +1 Combat Level."
 		_button(bag_row, "Ready", _act.bind(["ready"]))
 	if state.has("over"):
 		_button(row, "Main menu", _main_menu)
@@ -262,12 +261,12 @@ func _render() -> void:
 	elif state.head == "Matchmaking...":
 		_button(row, "Cancel", _main_menu)
 
-func _toggle_portal() -> void:
-	portal = not portal
-	_render()
-
 func _act(act: Array) -> void:
 	var msg := act.duplicate()
 	if msg[0] == "inv":
-		msg.append(portal)
+		msg.append(false)
 	to_server.rpc_id(1, msg)
+
+func _drop_in_portal(act: Array) -> void:
+	if state.has("inventory"):
+		to_server.rpc_id(1, act + [true])
