@@ -42,6 +42,8 @@ func to_server(msg: Array) -> void:
 @rpc("authority", "call_remote", "reliable")
 func to_client(new_state: Dictionary) -> void:
 	state = new_state
+	if not state.has("inventory"):
+		portal = false  # so every visit to the bank starts with it closed
 	time_left = state.time
 	_render()
 	for s in state.get("splats", []):
