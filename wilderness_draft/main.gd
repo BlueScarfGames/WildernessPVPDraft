@@ -66,7 +66,6 @@ func _ready() -> void:
 	art.custom_minimum_size = Vector2(0, 230)
 	art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	art.clip_contents = true
-	art.dropped.connect(_drop_in_portal)
 	top.add_child(art)
 	info = _label(box, 15)
 	row = HFlowContainer.new()
@@ -248,6 +247,9 @@ func _render() -> void:
 			card.stamp = item.stamp
 			if state.has("inventory"):
 				card.drag_act = item.act  # a click moves it, a drag can portal it
+				card.button_mask = 0  # the card reads the mouse itself
+				card.released.connect(_drop_card)
+				card.drag_changed.connect(func(active): art.glow = active)
 			else:
 				card.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 			card.pressed.connect(_act.bind(item.act))
@@ -267,6 +269,6 @@ func _act(act: Array) -> void:
 		msg.append(false)
 	to_server.rpc_id(1, msg)
 
-func _drop_in_portal(act: Array) -> void:
-	if state.has("inventory"):
+func _drop_card(at: Vector2, act: Array) -> void:
+	if state.has("inventory") and art.is_over_portal(at):
 		to_server.rpc_id(1, act + [true])

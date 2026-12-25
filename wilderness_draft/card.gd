@@ -6,6 +6,12 @@ const ZOOM := 3.0
 var zoom := 1.0
 var popup: CanvasLayer
 var drag_act: Array = []  # set on bank cards, which can be dragged
+signal released(at: Vector2, act: Array)
+signal drag_changed(active: bool)
+static var dragging := false
+var held := false
+var press_at := Vector2.ZERO
+var ghost  # the small copy that follows the mouse
 var id := ""
 var stamp := ""
 var sprite: Texture2D  # held here so it stays in memory while the card is drawn
@@ -40,7 +46,7 @@ func _ready() -> void:
 # the card you are on or its neighbours, and never blocks the mouse.
 func _show_preview() -> void:
 	_hide_preview()
-	if get_viewport().gui_is_dragging():
+	if dragging:
 		return
 	popup = CanvasLayer.new()
 	popup.layer = 5
@@ -64,16 +70,50 @@ func _hide_preview() -> void:
 		popup.queue_free()
 	popup = null
 
-func _get_drag_data(_at: Vector2) -> Variant:
+# Bank cards handle their own mouse: a short press is a click, moving drags.
+func _gui_input(event: InputEvent) -> void:
 	if drag_act.is_empty():
-		return null
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			held = true
+			press_at = get_global_mouse_position()
+		elif held:
+			held = false
+			if ghost:
+				_end_drag()
+				released.emit(get_global_mouse_position(), drag_act)
+			elif get_global_rect().has_point(get_global_mouse_position()):
+				pressed.emit()
+	elif event is InputEventMouseMotion and held:
+		if not ghost and get_global_mouse_position().distance_to(press_at) > 12.0:
+			_start_drag()
+		if ghost:
+			ghost.position = get_global_mouse_position() - ghost.size / 2
+
+func _start_drag() -> void:
 	_hide_preview()
-	var ghost = get_script().new()
+	dragging = true
+	drag_changed.emit(true)
+	var layer := CanvasLayer.new()
+	layer.layer = 6
+	add_child(layer)
+	ghost = get_script().new()
 	ghost.zoom = 0.75
 	ghost.setup(id)
 	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_drag_preview(ghost)
-	return {"act": drag_act}
+	layer.add_child(ghost)
+	ghost.size = ghost.custom_minimum_size
+
+func _end_drag() -> void:
+	ghost.get_parent().queue_free()
+	ghost = null
+	dragging = false
+	drag_changed.emit(false)
+
+func _exit_tree() -> void:
+	if ghost:  # the screen changed in the middle of a drag
+		_end_drag()
 
 # Text is drawn at its real size so the preview stays sharp.
 func _line(y: float, text: String, font_size: int, color := INK) -> void:
