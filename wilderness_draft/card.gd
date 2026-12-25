@@ -1,6 +1,6 @@
 extends Button
 const Cards = preload("res://cards.gd")
-const EDGE := [Color("8a5a2b"), Color("8d949c"), Color("3f7fd1"), Color("3da45a"), Color("9b4fc0")]
+const EDGE := [Color("8a5a2b"), Color("8d949c"), Color("3f7fd1"), Color("3da45a"), Color("9b4fc0"), Color("d8362c")]
 const INK := Color("2a1c0e")
 const ZOOM := 3.0
 var zoom := 1.0

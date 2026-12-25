@@ -15,6 +15,7 @@ class Player:
 	var first_card := ""
 	var vengeance := false
 	var pizza_copied := false
+	var sledge_copies := 0
 	var stolen: Array = []
 	var heat := 0        # enemy cards that are still halved against me
 	var vulnerable := 0  # my cards that cannot gain Defense
@@ -42,11 +43,12 @@ class Player:
 	var has_dealt := false
 
 static func start_combat(p: Player) -> void:
-	p.defense = p.start_def
+	p.defense = p.start_def + 50 * p.hand.count("bastion")
 	p.rune = p.start_rune
 	p.first_card = ""
 	p.vengeance = false
 	p.pizza_copied = false
+	p.sledge_copies = 0
 	p.confused = false
 	p.last_tag = ""
 	p.buffs.clear()
@@ -148,6 +150,8 @@ static func play(a: Player, d: Player, index: int) -> String:
 	var casts := 2 if c.has("twice") else 1
 	if c.has("echo") and a.last_tag == "dagger":
 		casts += a.daggers
+	if c.has("scythe"):
+		casts += randi_range(2, 6)
 	var total := 0
 	var total_blocked := 0
 	var hat_damage := 0
@@ -221,7 +225,22 @@ static func play(a: Player, d: Player, index: int) -> String:
 				a.queue.append(a.first_card)
 				a.stolen.append(a.first_card)
 
+		# Limited per combat, or the copies would copy themselves forever.
+		if c.has("sledge") and a.sledge_copies < maxi(1, a.hand.count(id)):
+			a.sledge_copies += 1
+			a.queue.append(id)
+			a.stolen.append(id)
+
 		var damage := strength
+		if c.has("agi_200"):
+			damage += a.agility * 2 + int(c["agi_200"])
+		if c.has("nature"):
+			damage += a.agility / 2 + a.rune / 2
+		if c.has("twins"):
+			for i in mini(2, a.queue.size()):
+				var gone: String = a.queue.pop_at(randi() % a.queue.size())
+				damage += 20 * int(Cards.DB[gone].get("tier", 1))
+				note += " - discarded %s" % Cards.DB[gone]["name"]
 		if c.has("agi_150"):
 			damage += a.agility * 3 / 2 + int(c["agi_150"])
 		var rolled_zero := false
@@ -254,6 +273,7 @@ static func play(a: Player, d: Player, index: int) -> String:
 					damage += int(d.health * 0.15)
 		if damage > 0:
 			damage += a.mjolnir
+			damage = damage * (10 + 2 * int(a.buffs.get("sceptre", 0))) / 10
 
 		var mult := 2 if c.has("execute") and d.defense == 0 else 1
 		var result := [0, 0]
@@ -262,6 +282,13 @@ static func play(a: Player, d: Player, index: int) -> String:
 		var hp: int = result[0]
 		if c.has("claws") and a.vulnerable == 0:
 			a.defense += int(result[1]) + 2 * hp
+		if c.has("lifesteal"):
+			a.health += hp
+		if c.has("nature"):
+			var drained := hp + int(result[1])
+			a.health += drained
+			if a.vulnerable == 0:
+				a.defense += drained
 		if rolled_zero:
 			a.health = 0
 		total_blocked += int(result[1])

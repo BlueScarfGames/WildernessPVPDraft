@@ -85,6 +85,16 @@ const DB := {
 	"holy_ring": {"name": "Holy Ring", "tier": 2, "consume": true, "grants": 3, "text": "Gain a random\nPower 3 card\nSingle use"},
 	"power_ring": {"name": "Power Ring", "tier": 3, "consume": true, "grants": 4, "text": "Gain a random\nPower 4 card\nSingle use"},
 	"glory_ring": {"name": "Glory Ring", "tier": 4, "consume": true, "grants": 5, "text": "Gain a random\nPower 5 card\nSingle use"},
+	"ultra_ring": {"name": "Ultra Ring", "tier": 5, "consume": true, "grants": 6, "text": "Gain a random\nPower 6 card\nSingle use"},
+	"ogd": {"name": "Ogd Sword", "tier": 6, "strength": 75, "lifesteal": true, "text": "Heal HP damage dealt"},
+	"bastion": {"name": "Diane's Bastion", "tier": 6, "defense": 100, "strength": 25, "text": "In hand: start each\nfight with 50 Defense"},
+	"scythe": {"name": "Blacksteel Scythe", "tier": 6, "strength": 25, "scythe": true, "text": "Replays 2-6 times"},
+	"sledge": {"name": "Cement Sledge", "tier": 6, "strength": 50, "strip": true, "sledge": true, "text": "Removes enemy Defense\nGain a temporary copy"},
+	"a_pickaxe": {"name": "Ancient Pickaxe", "tier": 6, "strength": 25, "rune": 200},
+	"demon_bow": {"name": "Demon Bow", "tier": 6, "bow": true, "agi_200": 10, "twice": true, "text": "Damage: 200% Agility +10\nPlays twice"},
+	"nature": {"name": "Nature's Blessing", "tier": 6, "nature": true, "text": "Damage: half Agility\n+ half Rune. Gain it\nas HP and Defense"},
+	"sceptre": {"name": "Evil Dark Sceptre", "tier": 6, "strength": 15, "buff": "sceptre", "text": "Later cards: +20% damage"},
+	"twins": {"name": "Staff of Twins", "tier": 6, "twins": true, "text": "Discard 2 of yours.\nDamage: Power x20 each"},
 }
 const WEEDS := ["hardsteel", "magiflicker", "vitalis", "quickster", "bulkirm"]
 const FOODS := ["coconut", "tea", "pizza", "squid", "lobster", "crab"]

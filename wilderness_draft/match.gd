@@ -300,6 +300,8 @@ func _draft() -> void:
 	if draft_count >= 6:
 		var lowest := 3 if draft_count >= 8 else 2
 		deck = deck.filter(func(id): return Cards.DB[id].get("tier", 1) >= lowest)
+	# Power 6 only ever comes from an Ultra Ring, never from the shared deck.
+	deck = deck.filter(func(id): return Cards.DB[id].get("tier", 1) < 6)
 	deck.shuffle()
 	offer.clear()
 	while offer.size() < 8 and not deck.is_empty():

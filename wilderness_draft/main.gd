@@ -214,7 +214,7 @@ func _show_gallery() -> void:
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gallery.add_child(list)
-	for tier in [1, 2, 3, 4, 5]:
+	for tier in [1, 2, 3, 4, 5, 6]:
 		_label(list, 22).text = "Power %d" % tier
 		var flow := HFlowContainer.new()
 		list.add_child(flow)
