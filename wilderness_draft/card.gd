@@ -140,10 +140,10 @@ func _shape(c: Vector2, points: Array, color: Color) -> void:
 		moved.append(c + p)
 	draw_colored_polygon(moved, color)
 
-# Daggers use the sprites in art/. Everything else is a placeholder icon.
+# Cards with a sprite in art/ use it. Everything else is a placeholder icon.
 func _art(c: Vector2) -> void:
 	if sprite:
-		var s := sprite.get_size() * (72.0 / sprite.get_height())
+		var s := sprite.get_size() * minf(121.0 / sprite.get_width(), 70.0 / sprite.get_height())
 		draw_texture_rect(sprite, Rect2(c - s / 2, s), false)
 		return
 	var title: String = Cards.DB[id]["name"]
