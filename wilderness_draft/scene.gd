@@ -121,7 +121,7 @@ func _draw() -> void:
 	if mode == "bank":
 		_bricks(h * 0.7)
 		draw_rect(Rect2(0, h * 0.7, w, h * 0.3), Color("8a6a46"))
-		_text(Vector2(w * 0.5, 40), "BANK", 34, Color("ffd85a"))
+		_text(Vector2(w * 0.5, 40), "BANK   Gold: %d" % (data["me"].gold if data.has("me") else 0), 34, Color("ffd85a"))
 		for x in [30.0, 170.0]:  # teller booths
 			_person(Vector2(x + 55, h * 0.7 + 20), Color("2f5d8a"))
 			draw_rect(Rect2(x, h * 0.7 - 20, 110, 70), Color("5c3b20"))

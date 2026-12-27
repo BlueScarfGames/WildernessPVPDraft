@@ -8,6 +8,8 @@ const MAX_CARDS := 8
 class Player:
 	var name := ""
 	var cls := ""
+	var gold := 0       # lasts the whole game
+	var sold := false   # one sale per bank phase
 	var peer := 0       # 0 = bot
 	var start_def := 0
 	var start_rune := 0

@@ -5,6 +5,7 @@ const Scenery = preload("res://scene.gd")
 const CardView = preload("res://card.gd")
 const MainMenu = preload("res://menu.gd")
 const Roster = preload("res://roster.gd")
+const Shop = preload("res://shop.gd")
 const CLASS_TIPS := {
 	"Melee": {
 		"Daggers": "Build stacking dagger combos that deal more damage based on previously using dagger cards.",
@@ -26,6 +27,7 @@ var join_in := 0.0  # seconds until this player may draft
 var title: Label
 var clock: Label
 var roster: Roster
+var shop: Shop
 var watching := -1
 var info: Label
 var art: Scenery
@@ -40,6 +42,13 @@ func to_server(msg: Array) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func to_client(new_state: Dictionary) -> void:
+	if new_state.has("market_only"):
+		roster.players = new_state.roster
+		if state.has("inventory"):
+			state.market = new_state.market_only
+			state.roster = new_state.roster
+			shop.update(state.market, state.gold, state.sold)
+		return
 	state = new_state
 	time_left = state.time
 	_render()
@@ -81,6 +90,10 @@ func _ready() -> void:
 	roster.size = Vector2(200, 820)
 	add_child(roster)
 	roster.chosen.connect(func(i): to_server.rpc_id(1, ["watch", i]))
+	shop = Shop.new()
+	add_child(shop)
+	shop.buy.connect(func(i, id): to_server.rpc_id(1, ["buy", i, id]))
+	shop.hide()
 	menu = MainMenu.new()
 	add_child(menu)
 	menu.start_pressed.connect(_choose_class)
@@ -152,6 +165,9 @@ func _screen(heading: String) -> void:
 	join_in = 0.0
 	info.text = ""
 	roster.hide()
+	shop.hide()
+	bag_row.custom_minimum_size.x = 0.0
+	bag_row.size_flags_horizontal = Control.SIZE_FILL
 	row.custom_minimum_size.x = 0.0
 	row.size_flags_horizontal = Control.SIZE_FILL
 	art.get_parent().show()
@@ -240,6 +256,14 @@ func _render() -> void:
 		row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var data: Dictionary = state.data.duplicate()
 	art.show_scene(state.mode, data)
+	if state.has("inventory"):
+		for container in [row, bag_row]:  # keep clear of the Sell slot
+			container.custom_minimum_size.x = 800.0
+			container.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		shop.show()
+		shop.update(state.market, state.gold, state.sold)
+	else:
+		shop.window.hide()
 	for pair in [[row, state.row], [bag_row, state.bag]]:
 		for item in pair[1]:
 			var card := _card(pair[0], item.id)
@@ -254,7 +278,7 @@ func _render() -> void:
 				card.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 			card.pressed.connect(_act.bind(item.act))
 	if state.has("inventory"):
-		info.text += "\nClick a card to move it. Drag it into the portal to toss it for +1 Combat Level."
+		info.text += "\nClick a card to move it. Drag it to the portal (+1 Combat Level) or the Sell slot (+1 Gold)."
 		_button(bag_row, "Ready", _act.bind(["ready"]))
 	if state.has("over"):
 		_button(row, "Main menu", _main_menu)
@@ -266,9 +290,13 @@ func _render() -> void:
 func _act(act: Array) -> void:
 	var msg := act.duplicate()
 	if msg[0] == "inv":
-		msg.append(false)
+		msg.append("move")
 	to_server.rpc_id(1, msg)
 
 func _drop_card(at: Vector2, act: Array) -> void:
-	if state.has("inventory") and art.is_over_portal(at):
-		to_server.rpc_id(1, act + [true])
+	if not state.has("inventory"):
+		return
+	if shop.is_over_sell(at):
+		to_server.rpc_id(1, act + ["sell"])
+	elif art.is_over_portal(at) and not shop.window.visible:
+		to_server.rpc_id(1, act + ["toss"])

@@ -56,6 +56,6 @@ func _draw() -> void:
 		draw_rect(Rect2(64, y + 30, 126, 18), Color("8b1a1a") * fade)
 		draw_rect(Rect2(64, y + 30, 126 * clampf(p.hp / 200.0, 0.0, 1.0), 18), Color("2e8b3a") * fade)
 		_text(Vector2(70, y + 44), "%d HP" % p.hp if alive else "Eliminated", 13)
-		_text(Vector2(64, y + 66), "CL %d  AGI %d" % [p.cl, p.agi], 13, fade)
+		_text(Vector2(64, y + 66), "CL %d AGI %d Gold %d" % [p.cl, p.agi, p.gold], 11, fade)
 		if spectating and alive:
 			_text(Vector2(64, y + 84), "Watching" if i == view else "Click to watch", 11, edge)
