@@ -25,7 +25,7 @@ const DB := {
 	"amulet": {"tier": 3, "name": "Magic Amulet", "rune": 2, "defense": 3, "buff": "amulet", "text": "Later cards: +1 Rune"},
 	"trident": {"tier": 3, "name": "Trident of Rune", "rune_mult": 3, "text": "Spend all Rune:\n3 damage each"},
 	"torso": {"tier": 3, "name": "Stealth Torso", "defense": 2, "buff": "torso", "text": "Daggers: +3 damage"},
-	"ring": {"tier": 3, "name": "Unleasher Ring", "buff": "ring", "text": "First damage of the round\nis 3x if 15 or more"},
+	"ring": {"tier": 3, "name": "Unleasher Ring", "buff": "ring", "text": "First damage of the round\nis 2x if 30 or more"},
 	"gloves": {"tier": 3, "name": "Dragonhide Gloves", "rune": 1, "agility": 2, "buff": "gloves", "text": "Later cards: heal 1"},
 	"s_dagger": {"tier": 3, "name": "Saphorite Dagger", "strength": 7, "tag": "dagger", "stack_combo": 3, "text": "After a dagger: +3 per\ndagger played this round"},
 	"s_crossbow": {"tier": 3, "name": "Saphorite Crossbow", "bow": true, "agi_75": 4, "text": "Damage: 75% Agility +4"},

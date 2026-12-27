@@ -91,9 +91,9 @@ static func hit(a: Player, d: Player, base: int, mult := 1, pierce := false) -> 
 		d.splats.append([0, 0])
 		return [0, 0]
 	var amount := base * mult
-	if not a.has_dealt and base >= 15:
+	if not a.has_dealt and base >= 30:
 		for i in int(a.buffs.get("ring", 0)):
-			amount *= 3
+			amount *= 2
 	a.has_dealt = true
 	if d.heat > 0:
 		amount /= 2
