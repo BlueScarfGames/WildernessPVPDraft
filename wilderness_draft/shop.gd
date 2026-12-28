@@ -94,7 +94,7 @@ func _fill() -> void:
 		grid.add_child(cell)
 		var column := VBoxContainer.new()
 		cell.add_child(column)
-		column.add_child(_label("Sell", 20))
+		column.add_child(_label("Buy", 20))
 		if i >= market.size():
 			continue
 		var id: String = market[i]
