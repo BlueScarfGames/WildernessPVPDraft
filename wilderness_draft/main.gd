@@ -252,7 +252,7 @@ func _render() -> void:
 		watching = state.view
 		art.splats.clear()
 	if state.mode == "shop":  # two rows of four
-		row.custom_minimum_size.x = 600.0
+		row.custom_minimum_size.x = 640.0
 		row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var data: Dictionary = state.data.duplicate()
 	art.show_scene(state.mode, data)

@@ -124,5 +124,5 @@ static func describe(id: String) -> String:
 	if id in ONCE_PER_COMBAT:
 		text += "\n(1 per combat)"
 	if c.has("text"):
-		text += "\n" + c["text"]
+		text += "\n" + c["text"].replace("\n", " ")
 	return text

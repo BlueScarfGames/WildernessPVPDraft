@@ -3,6 +3,7 @@ const Cards = preload("res://cards.gd")
 const EDGE := [Color("8a5a2b"), Color("8d949c"), Color("3f7fd1"), Color("3da45a"), Color("9b4fc0"), Color("d8362c")]
 const INK := Color("2a1c0e")
 const ZOOM := 3.0
+const BASE := Vector2(156, 217)
 var zoom := 1.0
 var popup: CanvasLayer
 var drag_act: Array = []  # set on bank cards, which can be dragged
@@ -14,6 +15,7 @@ var press_at := Vector2.ZERO
 var ghost  # the small copy that follows the mouse
 var id := ""
 var stamp := ""
+var frame: Texture2D
 var sprite: Texture2D  # held here so it stays in memory while the card is drawn
 
 func setup(card_id: String) -> void:
@@ -21,15 +23,11 @@ func setup(card_id: String) -> void:
 	var path := "res://art/%s.png" % id
 	if ResourceLoader.exists(path):
 		sprite = load(path)
-	custom_minimum_size = Vector2(145, 196) * zoom
-	var tier: int = Cards.DB[id].get("tier", 1)
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var box := StyleBoxFlat.new()
-		box.bg_color = Color("f0e0b8") if state == "hover" else Color("dcc797")
-		box.border_color = Color("ffd85a") if state == "hover" else EDGE[tier - 1]
-		box.set_border_width_all(int(5 * zoom))
-		box.set_corner_radius_all(int(10 * zoom))
-		add_theme_stylebox_override(state, box)
+	frame = load("res://art/frame_%d.png" % int(Cards.DB[id].get("tier", 1)))
+	custom_minimum_size = BASE * zoom
+	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		add_theme_stylebox_override(state, StyleBoxEmpty.new())
 
 func _ready() -> void:
 	if zoom != 1.0:
@@ -115,24 +113,55 @@ func _exit_tree() -> void:
 	if ghost:  # the screen changed in the middle of a drag
 		_end_drag()
 
-# Text is drawn at its real size so the preview stays sharp.
-func _line(y: float, text: String, font_size: int, color := INK) -> void:
-	draw_string(ThemeDB.fallback_font, Vector2(4, y) * zoom, text, HORIZONTAL_ALIGNMENT_CENTER, size.x - 8 * zoom, int(font_size * zoom), color)
+# A part of the frame, given as fractions of the card.
+func _area(x1: float, y1: float, x2: float, y2: float) -> Rect2:
+	var whole := BASE * zoom
+	return Rect2(whole * Vector2(x1, y1), whole * Vector2(x2 - x1, y2 - y1))
+
+# The largest font size (before zoom) at which the text fits the box.
+func _fit(text: String, box: Rect2, largest: int) -> int:
+	var font := ThemeDB.fallback_font
+	for points in range(largest, 5, -1):
+		var used := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(points * zoom))
+		if used.y <= box.size.y and used.x <= box.size.x + 1.0:
+			return points
+	return 5
+
+func _write(text: String, box: Rect2, points: int, color := INK) -> void:
+	var font := ThemeDB.fallback_font
+	var font_size := int(points * zoom)
+	var used := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, font_size)
+	var top := box.position.y + maxf(0.0, (box.size.y - used.y) / 2.0)
+	draw_multiline_string(font, Vector2(box.position.x, top + font.get_ascent(font_size)), text, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, font_size, -1, color)
 
 func _draw() -> void:
+	var tint := Color(0.62, 0.62, 0.62) if disabled else Color.WHITE
+	draw_texture_rect(frame, Rect2(Vector2.ZERO, BASE * zoom), false, tint)
+	# The artist's three boxes: name, picture, description.
+	var name_box := _area(0.229, 0.067, 0.858, 0.183)
+	var picture := _area(0.229, 0.186, 0.858, 0.583)
+	var text_box := _area(0.215, 0.685, 0.835, 0.897)
 	var lines := Cards.describe(id).split("\n")
-	_line(19, lines[0], 11)
-	draw_rect(Rect2(Vector2(10, 26) * zoom, Vector2(size.x - 20 * zoom, 74 * zoom)), Color("4b4238"))
-	draw_set_transform(Vector2(size.x / 2, 63 * zoom), 0.0, Vector2(zoom, zoom))
-	_art(Vector2.ZERO)
-	draw_set_transform(Vector2.ZERO)
-	for i in range(1, lines.size()):
-		_line(100 + i * 14, lines[i], 11)
-	if disabled:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.25))
+	_write(lines[0], name_box, _fit(lines[0], name_box, 11))
+	if sprite:
+		var fit := sprite.get_size() * minf(picture.size.x * 0.92 / sprite.get_width(), picture.size.y * 0.92 / sprite.get_height())
+		draw_texture_rect(sprite, Rect2(picture.get_center() - fit / 2, fit), false, tint)
+	else:
+		draw_set_transform(picture.get_center(), 0.0, Vector2(zoom, zoom) * 1.2)
+		_art(Vector2.ZERO)
+		draw_set_transform(Vector2.ZERO)
+	# One stat per line if that reads well, otherwise run them together.
+	var body := "\n".join(lines.slice(1))
+	var packed := ", ".join(lines.slice(1))
+	var points := _fit(body, text_box, 12)
+	if points < 9 and _fit(packed, text_box, 12) > points:
+		body = packed
+		points = _fit(packed, text_box, 12)
+	_write(body, text_box, points)
 	if stamp != "":
-		draw_rect(Rect2(0, 50 * zoom, size.x, 26 * zoom), Color("8b1a1a"))
-		_line(68, stamp, 13, Color.WHITE)
+		var band := _area(0.1, 0.32, 0.95, 0.45)
+		draw_rect(band, Color("8b1a1a"))
+		_write(stamp, band, _fit(stamp, band, 12), Color.WHITE)
 
 func _shape(c: Vector2, points: Array, color: Color) -> void:
 	var moved := PackedVector2Array()
@@ -142,10 +171,6 @@ func _shape(c: Vector2, points: Array, color: Color) -> void:
 
 # Cards with a sprite in art/ use it. Everything else is a placeholder icon.
 func _art(c: Vector2) -> void:
-	if sprite:
-		var s := sprite.get_size() * minf(121.0 / sprite.get_width(), 70.0 / sprite.get_height())
-		draw_texture_rect(sprite, Rect2(c - s / 2, s), false)
-		return
 	var title: String = Cards.DB[id]["name"]
 	var metal: Color = EDGE[int(Cards.DB[id].get("tier", 1)) - 1].lightened(0.25)
 	var wood := Color("9a6b3a")
