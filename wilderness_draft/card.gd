@@ -134,15 +134,50 @@ func _write(text: String, box: Rect2, points: int, color := INK) -> void:
 	var top := box.position.y + maxf(0.0, (box.size.y - used.y) / 2.0)
 	draw_multiline_string(font, Vector2(box.position.x, top + font.get_ascent(font_size)), text, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, font_size, -1, color)
 
+# Height of the middle of the header banner at x, both as fractions of the card.
+func _banner_y(x: float) -> float:
+	return 0.119 + 0.34 * (x - 0.52) * (x - 0.52)
+
+# Draws the name letter by letter along the banner, shrinking long names to fit.
+func _curved_name(text: String) -> void:
+	var font := ThemeDB.fallback_font
+	var whole := BASE * zoom
+	var room := whole.x * 0.55
+	var font_size := int(12 * zoom)
+	while font_size > int(5 * zoom) and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > room:
+		font_size -= 1
+	var x := whole.x * 0.557 - font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x / 2.0
+	var drop := (font.get_ascent(font_size) - font.get_descent(font_size)) / 2.0
+	for letter in text:
+		var width := font.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var fx := (x + width / 2.0) / whole.x
+		var angle := atan(0.68 * (fx - 0.52) * whole.y / whole.x)
+		draw_set_transform(Vector2(x + width / 2.0, _banner_y(fx) * whole.y), angle)
+		draw_string(font, Vector2(-width / 2.0, drop), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, INK)
+		x += width
+	draw_set_transform(Vector2.ZERO)
+
+# The card's Power level, on the pile of gold.
+func _power_number(tint: Color) -> void:
+	var bold := FontVariation.new()
+	bold.base_font = ThemeDB.fallback_font
+	bold.variation_embolden = 0.8
+	var number := str(Cards.DB[id].get("tier", 1))
+	var font_size := int(30 * zoom)
+	var width := bold.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var at := BASE * zoom * Vector2(0.135, 0.15) + Vector2(-width / 2.0, bold.get_ascent(font_size) * 0.36)
+	draw_string_outline(bold, at, number, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, int(7 * zoom), Color.BLACK * tint)
+	draw_string(bold, at, number, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, tint)
+
 func _draw() -> void:
 	var tint := Color(0.62, 0.62, 0.62) if disabled else Color.WHITE
 	draw_texture_rect(frame, Rect2(Vector2.ZERO, BASE * zoom), false, tint)
-	# The artist's three boxes: name, picture, description.
-	var name_box := _area(0.229, 0.067, 0.858, 0.183)
+	# The artist's boxes: picture and description. The name follows the header.
 	var picture := _area(0.229, 0.186, 0.858, 0.583)
 	var text_box := _area(0.215, 0.685, 0.835, 0.897)
 	var lines := Cards.describe(id).split("\n")
-	_write(lines[0], name_box, _fit(lines[0], name_box, 11))
+	_curved_name(lines[0])
+	_power_number(tint)
 	if sprite:
 		var fit := sprite.get_size() * minf(picture.size.x * 0.92 / sprite.get_width(), picture.size.y * 0.92 / sprite.get_height())
 		draw_texture_rect(sprite, Rect2(picture.get_center() - fit / 2, fit), false, tint)
