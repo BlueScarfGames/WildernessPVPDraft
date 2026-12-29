@@ -3,7 +3,7 @@ extends RefCounted
 const Cards = preload("res://cards.gd")
 const START_HEALTH := 200
 const HAND_SIZE := 5
-const MAX_CARDS := 8
+const MAX_CARDS := 10  # 5 in hand + 5 in the Card Bank
 
 class Player:
 	var name := ""

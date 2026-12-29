@@ -11,6 +11,8 @@ var grid: GridContainer
 var market: Array = []
 var gold := 0
 var sold := false
+var full := false
+var heading: Label
 var sell_text: Label
 
 func _ready() -> void:
@@ -36,7 +38,8 @@ func _ready() -> void:
 	add_child(window)
 	var column := VBoxContainer.new()
 	window.add_child(column)
-	column.add_child(_label("Shown below is a summary of your offers.", 22))
+	heading = _label("", 22)
+	column.add_child(heading)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -77,7 +80,9 @@ func _button(text: String, action: Callable) -> Button:
 	button.pressed.connect(action)
 	return button
 
-func update(new_market: Array, new_gold: int, has_sold: bool) -> void:
+func update(new_market: Array, new_gold: int, has_sold: bool, is_full := false) -> void:
+	full = is_full
+	heading.text = "Your 10 card slots are full. Sell or portal a card to buy." if full else "Shown below is a summary of your offers."
 	sold = has_sold
 	sell_text.text = "Sold!\n\nOne sale per\nbank phase" if sold else "Sell\n\nDrag a card here\nfor Gold equal\nto its Power\n(one per visit)"
 	sell.modulate = Color(0.55, 0.55, 0.55) if sold else Color.WHITE
@@ -109,7 +114,7 @@ func _fill() -> void:
 		column.add_child(line)
 		var card := CardView.new()
 		card.setup(id)
-		card.disabled = gold < price
+		card.disabled = full or gold < price
 		card.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		card.pressed.connect(func(): buy.emit(i, id))
 		line.add_child(card)

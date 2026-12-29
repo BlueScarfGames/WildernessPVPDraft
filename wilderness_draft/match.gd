@@ -213,7 +213,8 @@ func receive(peer: int, msg: Array) -> void:
 		elif action == "sell":
 			_sell(p, from, i)
 		elif is_same(from, p.hand):
-			p.bag.append(p.hand.pop_at(i))
+			if p.bag.size() < Rules.MAX_CARDS - Rules.HAND_SIZE:
+				p.bag.append(p.hand.pop_at(i))
 		elif p.hand.size() < Rules.HAND_SIZE:
 			p.hand.append(p.bag.pop_at(i))
 		_show_inventory(p)
@@ -285,14 +286,17 @@ func _inventory() -> void:
 		_show_inventory(p)
 
 func _show_inventory(p) -> void:
+	# Rings and drafts add to the bank: spill any overflow into open hand slots.
+	while p.bag.size() > Rules.MAX_CARDS - Rules.HAND_SIZE and p.hand.size() < Rules.HAND_SIZE:
+		p.hand.append(p.bag.pop_back())
 	var row := []
 	var bag := []
 	for i in p.hand.size():
 		row.append(_item(p.hand[i], ["inv", "hand", i]))
 	for i in p.bag.size():
 		bag.append(_item(p.bag[i], ["inv", "bag", i]))
-	_tell(p, "Bank: you are %s" % p.name, "Top: your hand (max 5). Bottom: your Card Bank. Max 8 cards in total.", "bank",
-		{"me": _face(p)}, row, bag, -1.0, {"inventory": true, "market": p.market.duplicate(), "gold": p.gold, "sold": p.sold})
+	_tell(p, "Bank: you are %s" % p.name, "Top: your hand (max 5). Bottom: your Card Bank. Max 10 cards in total.", "bank",
+		{"me": _face(p)}, row, bag, -1.0, {"inventory": true, "market": p.market.duplicate(), "gold": p.gold, "sold": p.sold, "full": p.hand.size() + p.bag.size() >= Rules.MAX_CARDS})
 
 func _portal(p, id: String) -> void:
 	deck.append(id)

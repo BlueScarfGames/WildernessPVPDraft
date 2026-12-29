@@ -295,7 +295,7 @@ func _render() -> void:
 			container.custom_minimum_size.x = 800.0
 			container.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		shop.show()
-		shop.update(state.market, state.gold, state.sold)
+		shop.update(state.market, state.gold, state.sold, state.full)
 	else:
 		shop.window.hide()
 	var slotted: bool = state.mode == "bank" and (state.has("inventory") or spectating)
