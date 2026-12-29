@@ -64,8 +64,8 @@ func _how_to_play() -> void:
 	_button(overlay, "X", overlay.hide)
 	var close: Button = overlay.get_child(overlay.get_child_count() - 1)
 	close.position = Vector2(1200, 8)
+	close.custom_minimum_size = Vector2(68, 68)  # must shrink before resizing
 	close.size = Vector2(68, 68)
-	close.custom_minimum_size = Vector2(68, 68)
 	overlay.hide()
 	visibility_changed.connect(overlay.hide)
 
