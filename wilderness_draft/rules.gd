@@ -10,6 +10,7 @@ class Player:
 	var cls := ""
 	var gold := 0       # lasts the whole game
 	var sold := false   # one sale per bank phase
+	var market: Array = []  # private offers, kept until bought
 	var peer := 0       # 0 = bot
 	var start_def := 0
 	var start_rune := 0

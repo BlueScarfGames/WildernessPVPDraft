@@ -42,12 +42,8 @@ func to_server(msg: Array) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func to_client(new_state: Dictionary) -> void:
-	if new_state.has("market_only"):
-		roster.players = new_state.roster
-		if state.has("inventory"):
-			state.market = new_state.market_only
-			state.roster = new_state.roster
-			shop.update(state.market, state.gold, state.sold)
+	if new_state.has("roster_only"):
+		roster.players = new_state.roster_only
 		return
 	state = new_state
 	time_left = state.time

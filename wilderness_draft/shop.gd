@@ -31,7 +31,7 @@ func _ready() -> void:
 	add_child(window)
 	var column := VBoxContainer.new()
 	window.add_child(column)
-	column.add_child(_label("Shown below is a summary of all current offers.", 22))
+	column.add_child(_label("Shown below is a summary of your offers.", 22))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -74,7 +74,7 @@ func _button(text: String, action: Callable) -> Button:
 
 func update(new_market: Array, new_gold: int, has_sold: bool) -> void:
 	sold = has_sold
-	sell_text.text = "Sold!\n\nOne sale per\nbank phase" if sold else "Sell\n\nDrag a card here\nfor 1 Gold\n(one per visit)"
+	sell_text.text = "Sold!\n\nOne sale per\nbank phase" if sold else "Sell\n\nDrag a card here\nfor Gold equal\nto its Power\n(one per visit)"
 	sell.modulate = Color(0.55, 0.55, 0.55) if sold else Color.WHITE
 	market = new_market
 	gold = new_gold
@@ -88,14 +88,15 @@ func _fill() -> void:
 	for child in grid.get_children():
 		grid.remove_child(child)
 		child.queue_free()
-	for i in maxi(6, market.size()):
+	for slot in maxi(6, market.size()):
+		var i := market.size() - 1 - slot  # newest offers first
 		var cell := _stone()
 		cell.custom_minimum_size = Vector2(300, 260)
 		grid.add_child(cell)
 		var column := VBoxContainer.new()
 		cell.add_child(column)
 		column.add_child(_label("Buy", 20))
-		if i >= market.size():
+		if i < 0:
 			continue
 		var id: String = market[i]
 		var price: int = Cards.DB[id].get("tier", 1)

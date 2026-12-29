@@ -14,7 +14,6 @@ var done: Array = []
 var draft_count := 0
 var phase := ""
 var clock := 0.0
-var market: Array = []  # sold cards anyone can buy
 var bot_trades: Array = []  # {player, at}: when each bot visits the bank
 var spectators := {}  # peer -> {view, me}
 var last := {}        # player index -> their latest screen
@@ -42,61 +41,51 @@ func _humans() -> Array:
 func _roster() -> Array:
 	return players.map(func(o): return {"name": o.name, "hp": o.health, "cl": o.combat_level, "agi": o.agility, "gold": o.gold, "cls": o.cls})
 
-# A light update, so other players' screens (and drags) are not rebuilt.
-func _market_changed() -> void:
+# Keeps everyone's sidebar current without rebuilding their cards.
+func _roster_changed() -> void:
 	var peers: Array = spectators.keys()
 	for p in players:
 		if p.peer != 0:
 			peers.append(p.peer)
 	for peer in peers:
-		send.call(peer, {"market_only": market.duplicate(), "roster": _roster()})
+		send.call(peer, {"roster_only": _roster()})
 
-# A random card from whatever the arena could currently offer.
+# A random card from whatever the arena could currently offer. The deck keeps it.
 func _pool_card() -> String:
 	var low := 3 if draft_count >= 8 else (2 if draft_count >= 6 else 1)
 	var high := mini(5, 1 + draft_count / 2)
 	var options := []
-	for i in deck.size():
-		var tier: int = Cards.DB[deck[i]].get("tier", 1)
+	for id in deck:
+		var tier := _tier(id)
 		if tier >= low and tier <= high:
-			options.append(i)
-	return "" if options.is_empty() else deck.pop_at(options.pick_random())
-
-# 3 offers survive a bank phase, highest Power first, ties at random.
-func _trim_market() -> void:
-	market.shuffle()
-	market.sort_custom(func(a, b): return _tier(a) > _tier(b))
-	deck.append_array(market.slice(3))
-	market = market.slice(0, 3)
+			options.append(id)
+	return "" if options.is_empty() else options.pick_random()
 
 func _tier(id: String) -> int:
 	return Cards.DB[id].get("tier", 1)
 
-# Sells one card and puts a fresh one in its slot.
+# Sells one card for Gold equal to its Power. Nothing is given back.
 func _sell(p, from: Array, i: int) -> bool:
 	if p.sold:
 		return false
-	var fresh := _pool_card()
-	if fresh == "":
-		return false
-	market.append(from[i])
-	from[i] = fresh
-	p.gold += 1
+	var id: String = from.pop_at(i)
+	deck.append(id)
+	p.gold += _tier(id)
 	p.sold = true
-	_market_changed()
+	_roster_changed()
 	return true
 
 func _buy(p, k: int) -> bool:
-	var price := _tier(market[k])
+	var price := _tier(p.market[k])
 	if p.gold < price or p.hand.size() + p.bag.size() >= Rules.MAX_CARDS:
 		return false
 	p.gold -= price
-	var bought: String = market.pop_at(k)
+	var bought: String = p.market.pop_at(k)
 	if p.hand.size() < Rules.HAND_SIZE:
 		p.hand.append(bought)
 	else:
 		p.bag.append(bought)
-	_market_changed()
+	_roster_changed()
 	return true
 
 # [zone, index] of the lowest Power card a player holds.
@@ -110,40 +99,27 @@ func _weakest(p) -> Array:
 				index = i
 	return [zone, index]
 
-# A bot's one visit to the bank: maybe sell its weakest, then buy the best it can.
+# A bot's one visit: sell its weakest card if it has spares or can upgrade, then buy.
 func _bot_trade(p) -> void:
 	if p.health <= 0 or p.peer != 0:
 		return
 	var low := _weakest(p)
 	if low[1] < 0:
 		return
-	var sold_id := ""
-	if randf() < 0.8:
-		var candidate: String = low[0][low[1]]
-		if _sell(p, low[0], low[1]):
-			sold_id = candidate
-	low = _weakest(p)
 	var floor_tier := _tier(low[0][low[1]])
+	var budget: int = p.gold + floor_tier
+	var upgrade: bool = p.market.any(func(id): return _tier(id) > floor_tier and _tier(id) <= budget)
+	if p.hand.size() + p.bag.size() > Rules.HAND_SIZE or upgrade:
+		_sell(p, low[0], low[1])
 	var best := -1
-	for k in market.size():
-		var tier := _tier(market[k])
-		if market[k] != sold_id and tier <= p.gold and tier >= floor_tier and (best < 0 or tier > _tier(market[best])):
+	for k in p.market.size():
+		var tier := _tier(p.market[k])
+		if tier <= p.gold and (best < 0 or tier > _tier(p.market[best])):
 			best = k
 	if best >= 0:
-		if p.hand.size() + p.bag.size() >= Rules.MAX_CARDS:
-			if _tier(market[best]) <= floor_tier:
-				return
-			_portal(p, low[0].pop_at(low[1]))
-		if _buy(p, best) and not p.bag.is_empty():
-			# Bring the purchase into the hand if it beats the weakest card there.
-			var slot := 0
-			for i in p.hand.size():
-				if _tier(p.hand[i]) < _tier(p.hand[slot]):
-					slot = i
-			if not p.hand.is_empty() and _tier(p.bag.back()) > _tier(p.hand[slot]):
-				var old: String = p.hand[slot]
-				p.hand[slot] = p.bag.pop_back()
-				p.bag.append(old)
+		_buy(p, best)
+	while p.hand.size() < Rules.HAND_SIZE and not p.bag.is_empty():
+		p.hand.append(p.bag.pop_back())
 	_show_inventory(p)
 
 func _face(p) -> Dictionary:
@@ -222,8 +198,8 @@ func receive(peer: int, msg: Array) -> void:
 			_tell(p, "Waiting for other players", "", "bank", {"me": _face(p)})
 	elif phase == "inventory" and msg.size() == 3 and str(msg[0]) == "buy" and not p in done and typeof(msg[1]) == TYPE_INT:
 		var k: int = msg[1]
-		if k < 0 or k >= market.size() or market[k] != str(msg[2]):
-			return  # someone else bought it first
+		if k < 0 or k >= p.market.size() or p.market[k] != str(msg[2]):
+			return  # stale click
 		if _buy(p, k):
 			_show_inventory(p)
 	elif phase == "inventory" and msg.size() == 4 and str(msg[0]) == "inv" and not p in done:
@@ -295,11 +271,15 @@ func _process(delta: float) -> void:
 # --- Inventory ---
 func _inventory() -> void:
 	phase = "inventory"
-	clock = 20.0 if not _humans().is_empty() else 4.0
+	clock = 45.0 if not _humans().is_empty() else 4.0
 	done.clear()
 	bot_trades.clear()
 	for p in _alive():
 		p.sold = false
+		for n in 3:  # offers pile up over the match
+			var offered := _pool_card()
+			if offered != "":
+				p.market.append(offered)
 		if p.peer == 0:
 			bot_trades.append({"player": p, "at": randf_range(0.5, clock - 1.0)})
 		_show_inventory(p)
@@ -312,7 +292,7 @@ func _show_inventory(p) -> void:
 	for i in p.bag.size():
 		bag.append(_item(p.bag[i], ["inv", "bag", i]))
 	_tell(p, "Bank: you are %s" % p.name, "Top: hand (max 5). Bottom: reserve. Max 8 in total.", "bank",
-		{"me": _face(p)}, row, bag, -1.0, {"inventory": true, "market": market.duplicate(), "gold": p.gold, "sold": p.sold})
+		{"me": _face(p)}, row, bag, -1.0, {"inventory": true, "market": p.market.duplicate(), "gold": p.gold, "sold": p.sold})
 
 func _portal(p, id: String) -> void:
 	deck.append(id)
@@ -330,7 +310,6 @@ func _start_round() -> void:
 	for plan in bot_trades:  # bots that had not visited yet, if everyone readied early
 		_bot_trade(plan.player)
 	bot_trades.clear()
-	_trim_market()
 	for p in _alive():
 		while p.hand.size() < Rules.HAND_SIZE and not p.bag.is_empty():
 			p.hand.append(p.bag.pop_front())
@@ -367,7 +346,7 @@ func _advance(f: Dictionary, text: String) -> void:
 	f.over = a.health <= 0 or b.health <= 0 or (a.queue.is_empty() and b.queue.is_empty())
 	if not f.over and f.turn.queue.is_empty():
 		f.turn = b if f.turn == a else a
-	f.time = 1.5 if f.over else (7.0 if f.turn.peer != 0 else 1.0)
+	f.time = 1.5 if f.over else (15.0 if f.turn.peer != 0 else 1.0)
 	for p in [a, b]:
 		var o = b if p == a else a
 		var row := []
