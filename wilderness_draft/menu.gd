@@ -37,11 +37,37 @@ func _ready() -> void:
 	_button(column, "Multiplayer", func(): multi_pressed.emit())
 	_button(column, "All Cards", func(): cards_pressed.emit())
 	_button(column, "Community", func(): OS.shell_open(DISCORD))
+	_how_to_play()
 	message = Label.new()
 	message.add_theme_font_size_override("font_size", 20)
 	message.add_theme_color_override("font_outline_color", Color.BLACK)
 	message.add_theme_constant_override("outline_size", 6)
 	column.add_child(message)
+
+# A button on the right that opens the guide graphic over the menu.
+func _how_to_play() -> void:
+	var overlay := ColorRect.new()
+	overlay.color = Color(0, 0, 0, 0.92)
+	_button(self, "How to Play", overlay.show)
+	var button: Button = get_child(get_child_count() - 1)
+	button.position = Vector2(880, 500)
+	button.size = Vector2(300, 68)
+	add_child(overlay)  # added after the button so it covers it
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var graphic := TextureRect.new()
+	graphic.texture = load("res://art/how_to_play.png")
+	graphic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	graphic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	graphic.position = Vector2(0, 80)
+	graphic.size = Vector2(1280, 720)
+	overlay.add_child(graphic)
+	_button(overlay, "X", overlay.hide)
+	var close: Button = overlay.get_child(overlay.get_child_count() - 1)
+	close.position = Vector2(1200, 8)
+	close.size = Vector2(68, 68)
+	close.custom_minimum_size = Vector2(68, 68)
+	overlay.hide()
+	visibility_changed.connect(overlay.hide)
 
 func _title(parent: Node, text: String, font_size: int, color: Color) -> void:
 	var label := Label.new()
