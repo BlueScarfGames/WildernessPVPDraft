@@ -40,7 +40,7 @@ const DB := {
 	"bloodbend": {"name": "Bloodbend Armor", "tier": 4, "rune": 6, "bloodbend": true, "text": "Heal 2x Rune"},
 	"hood": {"name": "Blighted Hood", "tier": 4, "rune": 6, "hood": true, "text": "Double Rune now and\nafter your next card"},
 	"ballista": {"name": "Void Ballista", "tier": 4, "void": true, "text": "Half Agility damage per\nBow/Crossbow played"},
-	"dodge": {"name": "Dodge", "tier": 4, "need_agi": 30, "heal": 20, "dodge": true, "text": "Enemy card fizzles"},
+	"dodge": {"name": "Dodge", "tier": 4, "need_agi": 30, "heal": 10, "dodge": true, "text": "Enemy card fizzles"},
 	"helm": {"name": "Unleasher Helm", "tier": 4, "buff": "helm", "text": "Later cards: heal\ndamage dealt"},
 	"heat": {"name": "Heat Cape", "tier": 4, "strength": 6, "heat": true, "text": "Halve next 2 enemy cards"},
 	"enchant": {"name": "Enchant Bow", "tier": 4, "cost": 2, "buff": "enchant", "text": "Bows: 50% ignore Defense\n20% +15% enemy HP"},
@@ -95,6 +95,9 @@ const DB := {
 	"nature": {"name": "Nature's Blessing", "tier": 6, "nature": true, "text": "Damage: half Agility\n+ half Rune. Gain it\nas HP and Defense"},
 	"sceptre": {"name": "Evil Dark Sceptre", "tier": 6, "strength": 15, "buff": "sceptre", "text": "Later cards: +20% damage"},
 	"twins": {"name": "Staff of Twins", "tier": 6, "twins": true, "text": "Discard 2 of yours.\nDamage: Power x20 each"},
+	"pure_silk": {"name": "Pure Silk", "tier": 2, "consume": true, "gold": 3, "text": "Gain 3 Gold\nSingle use"},
+	"air_alchemy": {"name": "Air Alchemy", "tier": 3, "gold": 1, "cl": 1, "text": "+1 Gold\n+1 Combat Level"},
+	"money_moves": {"name": "Money Moves", "tier": 5, "gold_cost": 2, "dodge": true, "coconut": true, "text": "Cost: 2 Gold\nEnemy card fizzles\nGain a random Weed"},
 }
 const WEEDS := ["hardsteel", "magiflicker", "vitalis", "quickster", "bulkirm"]
 const FOODS := ["coconut", "tea", "pizza", "squid", "lobster", "crab"]

@@ -77,7 +77,7 @@ static func can_play(p: Player, id: String) -> bool:
 	var c: Dictionary = Cards.DB[id]
 	if id in p.used:
 		return false
-	return p.defense >= int(c.get("def_cost", 0)) and p.rune >= cost_of(p, c) and p.agility >= int(c.get("need_agi", 0))
+	return p.gold >= int(c.get("gold_cost", 0)) and p.defense >= int(c.get("def_cost", 0)) and p.rune >= cost_of(p, c) and p.agility >= int(c.get("need_agi", 0))
 
 static func bot_choice(p: Player) -> int:
 	var good: Array = []
@@ -124,6 +124,8 @@ static func play(a: Player, d: Player, index: int) -> String:
 		a.last_tag = ""
 		return "%s's %s fizzled!" % [a.name, c["name"]]
 	a.rune -= cost_of(a, c)
+	a.gold += int(c.get("gold", 0)) - int(c.get("gold_cost", 0))
+	a.combat_level += int(c.get("cl", 0))
 	if id in Cards.ONCE_PER_COMBAT:
 		a.used.append(id)
 	if c.has("consume"):
