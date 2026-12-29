@@ -6,6 +6,7 @@ const CardView = preload("res://card.gd")
 const MainMenu = preload("res://menu.gd")
 const Roster = preload("res://roster.gd")
 const Shop = preload("res://shop.gd")
+const SlotRow = preload("res://slots.gd")
 const CLASS_TIPS := {
 	"Melee": {
 		"Daggers": "Build stacking dagger combos that deal more damage based on previously using dagger cards.",
@@ -90,6 +91,7 @@ func _ready() -> void:
 	shop = Shop.new()
 	add_child(shop)
 	shop.buy.connect(func(i, id): to_server.rpc_id(1, ["buy", i, id]))
+	shop.ready_pressed.connect(_act.bind(["ready"]))
 	shop.hide()
 	menu = MainMenu.new()
 	add_child(menu)
@@ -150,8 +152,9 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 	parent.add_child(b)
 	return b
 
-func _card(parent: Node, id: String) -> CardView:
+func _card(parent: Node, id: String, zoom := 1.0) -> CardView:
 	var card := CardView.new()
+	card.zoom = zoom
 	card.setup(id)
 	parent.add_child(card)
 	return card
@@ -295,9 +298,22 @@ func _render() -> void:
 		shop.update(state.market, state.gold, state.sold)
 	else:
 		shop.window.hide()
+	var slotted: bool = state.mode == "bank" and (state.has("inventory") or spectating)
 	for pair in [[row, state.row], [bag_row, state.bag]]:
+		var slots: SlotRow = null
+		if slotted:
+			slots = SlotRow.new()
+			slots.setup(maxi(5, pair[1].size()), pair[0] == bag_row)
+			pair[0].add_child(slots)
+		var index := 0
 		for item in pair[1]:
-			var card := _card(pair[0], item.id)
+			var card: CardView
+			if slots:
+				card = _card(slots, item.id, slots.card_zoom())
+				slots.place(card, index)
+			else:
+				card = _card(pair[0], item.id)
+			index += 1
 			card.disabled = not item.on
 			card.stamp = item.stamp
 			if state.has("inventory"):
@@ -309,8 +325,7 @@ func _render() -> void:
 				card.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 			card.pressed.connect(_act.bind(item.act))
 	if state.has("inventory"):
-		info.text += "\nClick a card to move it. Drag it to the portal (+1 Combat Level) or the Sell slot (+1 Gold)."
-		_button(bag_row, "Ready", _act.bind(["ready"]))
+		info.text += "\nClick a card to move it. Drag it to the portal (+1 Combat Level) or the Sell slot (Gold equal to its Power)."
 	if state.has("over"):
 		_button(row, "Main menu", _main_menu)
 	elif spectating:

@@ -5,6 +5,7 @@ const INK := Color("2a1c0e")
 const ZOOM := 3.0
 const BASE := Vector2(156, 217)
 var zoom := 1.0
+var no_preview := false
 var popup: CanvasLayer
 var drag_act: Array = []  # set on bank cards, which can be dragged
 signal released(at: Vector2, act: Array)
@@ -30,7 +31,7 @@ func setup(card_id: String) -> void:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
 
 func _ready() -> void:
-	if zoom != 1.0:
+	if no_preview or zoom >= ZOOM:
 		return
 	mouse_entered.connect(_show_preview)
 	mouse_exited.connect(_hide_preview)
@@ -98,6 +99,7 @@ func _start_drag() -> void:
 	add_child(layer)
 	ghost = get_script().new()
 	ghost.zoom = 0.75
+	ghost.no_preview = true
 	ghost.setup(id)
 	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ghost)

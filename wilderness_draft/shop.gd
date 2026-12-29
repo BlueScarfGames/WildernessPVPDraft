@@ -4,6 +4,7 @@ const Cards = preload("res://cards.gd")
 const CardView = preload("res://card.gd")
 const GOLD := Color("e8c04a")
 signal buy(index: int, id: String)
+signal ready_pressed
 var sell: PanelContainer
 var window: PanelContainer
 var grid: GridContainer
@@ -15,6 +16,10 @@ var sell_text: Label
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var done := _button("Ready", func(): ready_pressed.emit())
+	done.position = Vector2(830, 420)
+	done.size = Vector2(210, 62)
+	add_child(done)
 	var open := _button("Marketplace", _open)
 	open.position = Vector2(830, 500)
 	open.size = Vector2(210, 52)

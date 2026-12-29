@@ -291,7 +291,7 @@ func _show_inventory(p) -> void:
 		row.append(_item(p.hand[i], ["inv", "hand", i]))
 	for i in p.bag.size():
 		bag.append(_item(p.bag[i], ["inv", "bag", i]))
-	_tell(p, "Bank: you are %s" % p.name, "Top: hand (max 5). Bottom: reserve. Max 8 in total.", "bank",
+	_tell(p, "Bank: you are %s" % p.name, "Top: your hand (max 5). Bottom: your Card Bank. Max 8 cards in total.", "bank",
 		{"me": _face(p)}, row, bag, -1.0, {"inventory": true, "market": p.market.duplicate(), "gold": p.gold, "sold": p.sold})
 
 func _portal(p, id: String) -> void:
