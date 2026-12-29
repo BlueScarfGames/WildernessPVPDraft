@@ -3,7 +3,8 @@ extends Control
 #   art/menu_bg.png     full-screen background
 #   art/title_logo.png  the Wilderness Draft logo
 const DISCORD := "https://discord.gg/PtJju5pkuJ"
-signal start_pressed
+signal solo_pressed
+signal multi_pressed
 signal cards_pressed
 var background: Texture2D
 var message: Label
@@ -32,7 +33,8 @@ func _ready() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 80)
 	column.add_child(gap)
-	_button(column, "Start Game", func(): start_pressed.emit())
+	_button(column, "Singleplayer", func(): solo_pressed.emit())
+	_button(column, "Multiplayer", func(): multi_pressed.emit())
 	_button(column, "All Cards", func(): cards_pressed.emit())
 	_button(column, "Community", func(): OS.shell_open(DISCORD))
 	message = Label.new()

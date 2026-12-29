@@ -35,8 +35,20 @@ func receive(peer: int, msg: Array) -> void:
 				wait = 30.0
 			queue[peer] = str(msg[1])
 			tick = 0.0
+	elif msg.size() == 2 and str(msg[0]) == "solo":  # just this player and 7 bots, at once
+		if Cards.STARTERS.has(str(msg[1])) and not is_instance_valid(matches.get(peer)):
+			queue.erase(peer)
+			_begin([[peer, str(msg[1])]])
 	elif is_instance_valid(matches.get(peer)):
 		matches[peer].receive(peer, msg)
+
+func _begin(humans: Array) -> void:
+	var game := Match.new()
+	game.send = _send
+	add_child(game)
+	for h in humans:
+		matches[h[0]] = game
+	game.start(humans)
 
 func _process(delta: float) -> void:
 	if queue.is_empty():
@@ -48,12 +60,7 @@ func _process(delta: float) -> void:
 		for peer in queue.keys().slice(0, 8):
 			humans.append([peer, queue[peer]])
 			queue.erase(peer)
-		var game := Match.new()
-		game.send = _send
-		add_child(game)
-		for h in humans:
-			matches[h[0]] = game
-		game.start(humans)
+		_begin(humans)
 		wait = 30.0
 	elif tick <= 0.0:
 		tick = 1.0

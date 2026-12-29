@@ -21,6 +21,7 @@ const CLASS_TIPS := {
 var server: Node
 var menu: MainMenu
 var chosen := ""
+var solo := false
 var state := {}
 var time_left := 0.0
 var join_in := 0.0  # seconds until this player may draft
@@ -92,9 +93,10 @@ func _ready() -> void:
 	shop.hide()
 	menu = MainMenu.new()
 	add_child(menu)
-	menu.start_pressed.connect(_choose_class)
+	menu.solo_pressed.connect(_choose_class.bind(true))
+	menu.multi_pressed.connect(_choose_class.bind(false))
 	menu.cards_pressed.connect(_show_gallery)
-	multiplayer.connected_to_server.connect(func(): to_server.rpc_id(1, ["join", chosen]))
+	multiplayer.connected_to_server.connect(func(): to_server.rpc_id(1, ["solo" if solo else "join", chosen]))
 	multiplayer.connection_failed.connect(_main_menu.bind("Could not reach the server."))
 	multiplayer.server_disconnected.connect(_main_menu.bind("Connection lost."))
 	_main_menu()
@@ -180,8 +182,18 @@ func _main_menu(message := "") -> void:
 	menu.message.text = message
 	menu.show()
 
-func _choose_class() -> void:
-	_screen("Choose your class")
+# Singleplayer starts on a class click. Multiplayer selects, then Matchmake confirms.
+func _choose_class(single: bool) -> void:
+	solo = single
+	chosen = ""
+	_screen("Singleplayer: choose your class" if single else "Multiplayer: choose your class")
+	var group := ButtonGroup.new()
+	var go := Button.new()
+	go.text = "Matchmake"
+	go.custom_minimum_size = Vector2(220, 90)
+	go.add_theme_font_size_override("font_size", 26)
+	go.disabled = true
+	go.pressed.connect(func(): _join(chosen))
 	var tip := PanelContainer.new()
 	var text := RichTextLabel.new()
 	text.bbcode_enabled = true
@@ -191,12 +203,35 @@ func _choose_class() -> void:
 	text.add_theme_font_size_override("bold_font_size", 22)
 	tip.add_child(text)
 	for c in Cards.STARTERS:
-		var button := _button(row, c, _join.bind(c))
+		var button := _button(row, c, _join.bind(c) if single else _select.bind(c, tip, text, go))
+		if not single:
+			button.toggle_mode = true
+			button.button_group = group
+			button.toggled.connect(func(on): button.modulate = Color("ffd85a") if on else Color.WHITE)
 		button.mouse_entered.connect(_show_tip.bind(tip, text, c))
-		button.mouse_exited.connect(tip.hide)
+		button.mouse_exited.connect(_rest_tip.bind(tip, text))
 	_button(row, "Back", _main_menu)
+	if single:
+		go.free()
+	else:
+		var spacer := Control.new()
+		spacer.custom_minimum_size.x = 320.0
+		row.add_child(spacer)
+		row.add_child(go)
 	bag_row.add_child(tip)
 	tip.hide()
+
+func _select(c: String, tip: PanelContainer, text: RichTextLabel, go: Button) -> void:
+	chosen = c
+	go.disabled = false
+	_show_tip(tip, text, c)
+
+# When the mouse leaves, fall back to the selected class's tooltip.
+func _rest_tip(tip: PanelContainer, text: RichTextLabel) -> void:
+	if chosen == "":
+		tip.hide()
+	else:
+		_show_tip(tip, text, chosen)
 
 func _show_tip(tip: PanelContainer, text: RichTextLabel, c: String) -> void:
 	var parts := PackedStringArray()
