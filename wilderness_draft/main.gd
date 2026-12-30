@@ -7,6 +7,7 @@ const MainMenu = preload("res://menu.gd")
 const Roster = preload("res://roster.gd")
 const Shop = preload("res://shop.gd")
 const SlotRow = preload("res://slots.gd")
+const QuestsUI = preload("res://quests_ui.gd")
 const CLASS_TIPS := {
 	"Melee": {
 		"Daggers": "Build stacking dagger combos that deal more damage based on previously using dagger cards.",
@@ -30,6 +31,7 @@ var title: Label
 var clock: Label
 var roster: Roster
 var shop: Shop
+var quest_ui: QuestsUI
 var watching := -1
 var info: Label
 var art: Scenery
@@ -93,6 +95,11 @@ func _ready() -> void:
 	shop.buy.connect(func(i, id): to_server.rpc_id(1, ["buy", i, id]))
 	shop.ready_pressed.connect(_act.bind(["ready"]))
 	shop.hide()
+	quest_ui = QuestsUI.new()
+	add_child(quest_ui)
+	quest_ui.chosen.connect(func(ids): to_server.rpc_id(1, ["quest", ids]))
+	quest_ui.blocker = shop.window
+	quest_ui.hide()
 	menu = MainMenu.new()
 	add_child(menu)
 	menu.solo_pressed.connect(_choose_class.bind(true))
@@ -167,6 +174,7 @@ func _screen(heading: String) -> void:
 	info.text = ""
 	roster.hide()
 	shop.hide()
+	quest_ui.hide()
 	bag_row.custom_minimum_size.x = 0.0
 	bag_row.size_flags_horizontal = Control.SIZE_FILL
 	row.custom_minimum_size.x = 0.0
@@ -324,6 +332,9 @@ func _render() -> void:
 			else:
 				card.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 			card.pressed.connect(_act.bind(item.act))
+	if state.has("quests"):
+		quest_ui.show()
+		quest_ui.update(state.quests, state.get("offer", []), state.get("forced", false))
 	if state.has("inventory"):
 		info.text += "\nClick a card to move it. Drag it to the portal (+1 Combat Level) or the Sell slot (Gold equal to its Power)."
 	if state.has("over"):

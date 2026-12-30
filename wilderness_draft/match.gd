@@ -2,6 +2,7 @@ extends Node
 # One server-run match of 8. Clients only ever receive what they may see.
 const Cards = preload("res://cards.gd")
 const Rules = preload("res://rules.gd")
+const Quests = preload("res://quests.gd")
 var send: Callable
 var players: Array = []
 var deck: Array = []
@@ -66,12 +67,12 @@ func _tier(id: String) -> int:
 
 # Sells one card for Gold equal to its Power. Nothing is given back.
 func _sell(p, from: Array, i: int) -> bool:
-	if p.sold:
+	if p.sales >= (2 if Quests.has(p, "shopper") else 1):
 		return false
 	var id: String = from.pop_at(i)
 	deck.append(id)
-	p.gold += _tier(id)
-	p.sold = true
+	Quests.gold(p, _tier(id))
+	p.sales += 1
 	_roster_changed()
 	return true
 
@@ -80,6 +81,7 @@ func _buy(p, k: int) -> bool:
 	if p.gold < price or p.hand.size() + p.bag.size() >= Rules.MAX_CARDS:
 		return false
 	p.gold -= price
+	Quests.spend(p, price)
 	var bought: String = p.market.pop_at(k)
 	if p.hand.size() < Rules.HAND_SIZE:
 		p.hand.append(bought)
@@ -148,6 +150,7 @@ func _spectator_state(peer: int, state: Dictionary, age: float) -> Dictionary:
 	for item in s.row + s.bag:
 		item.on = false
 	s.erase("inventory")
+	s.erase("offer")
 	s.erase("join_in")
 	if age > 0.0:
 		s.erase("splats")
@@ -185,6 +188,16 @@ func receive(peer: int, msg: Array) -> void:
 	if p == null or msg.is_empty():
 		return
 	var n = msg.back()
+	if phase == "inventory" and msg.size() == 2 and str(msg[0]) == "quest" and n is Array and not p.offer.is_empty():
+		var room: int = 2 - p.quests.size()
+		var ids: Array = n.filter(func(id): return id in p.offer)
+		if ids.size() > room or (_forced(p) and ids.size() < 2):
+			return
+		for id in ids:
+			Quests.accept(p, id)
+		p.offer = []
+		_show_inventory(p)
+		return
 	if phase == "combat" and msg.size() == 2 and str(msg[0]) == "play" and typeof(n) == TYPE_INT:
 		for f in fights:
 			if not f.over and f.turn == p and n >= 0 and n < p.queue.size():
@@ -276,7 +289,18 @@ func _inventory() -> void:
 	done.clear()
 	bot_trades.clear()
 	for p in _alive():
-		p.sold = false
+		p.sales = 0
+		p.offer = []
+		var power: int = {3: 2, 6: 4, 8: 5}.get(draft_count, 0)
+		if power > 0 and p.quests.size() < 2:
+			var pool := Quests.of_power(power)
+			pool.shuffle()
+			p.offer = pool.slice(0, 3)
+			if p.peer == 0:  # bots decide at once
+				var take := 2 if _forced(p) else int(randf() < 0.6)
+				for i in take:
+					Quests.accept(p, p.offer[i])
+				p.offer = []
 		for n in 3:  # offers pile up over the match
 			var offered := _pool_card()
 			if offered != "":
@@ -296,21 +320,43 @@ func _show_inventory(p) -> void:
 	for i in p.bag.size():
 		bag.append(_item(p.bag[i], ["inv", "bag", i]))
 	_tell(p, "Bank: you are %s" % p.name, "Top: your hand (max 5). Bottom: your Card Bank. Max 10 cards in total.", "bank",
-		{"me": _face(p)}, row, bag, -1.0, {"inventory": true, "market": p.market.duplicate(), "gold": p.gold, "sold": p.sold, "full": p.hand.size() + p.bag.size() >= Rules.MAX_CARDS})
+		{"me": _face(p)}, row, bag, -1.0, {"inventory": true, "market": p.market.duplicate(), "gold": p.gold, "sold": p.sales >= (2 if Quests.has(p, "shopper") else 1), "quests": p.quests.duplicate(true), "offer": p.offer, "forced": _forced(p), "full": p.hand.size() + p.bag.size() >= Rules.MAX_CARDS})
+
+# The last quest tier cannot be skipped by someone with no quests.
+func _forced(p) -> bool:
+	return p.quests.is_empty() and not p.offer.is_empty() and Quests.DB[p.offer[0]][0] == 5
 
 func _portal(p, id: String) -> void:
+	var c: Dictionary = Cards.DB[id]
+	if Quests.has(p, "voracious") and (id in Cards.FOODS):
+		Quests.heal(p, c.get("heal", 0))
+		Quests.agi(p, c.get("agility", 0))
+		if c.has("coconut"):
+			p.bag.append(Cards.WEEDS.pick_random())
+	if "Crossbow" in c["name"] and Quests.has(p, "archer"):
+		p.combat_level += 1
+	if id in Cards.WEEDS:
+		if Quests.has(p, "potion"):
+			p.bag.append("coconut")
+		Quests.add(p, "weeds", 1)
 	deck.append(id)
 	p.combat_level += 1
 	match Cards.DB[id].get("portal", ""):
 		"def": p.start_def += 1
 		"rune": p.start_rune += 1
-		"heal": p.health += 2
-		"agi": p.agility += 1
+		"heal": Quests.heal(p, 2)
+		"agi": Quests.agi(p, 1)
 		"cl": p.combat_level += 1
 		"food": p.bag.append(Cards.FOODS.pick_random())
 
 # --- Combat ---
 func _start_round() -> void:
+	for p in _alive():
+		if p.peer != 0 and _forced(p):  # ran out of time on a required choice
+			Quests.accept(p, p.offer[0])
+			Quests.accept(p, p.offer[1])
+		p.offer = []
+		p.zero = p.hand.is_empty() and p.bag.is_empty()
 	for plan in bot_trades:  # bots that had not visited yet, if everyone readied early
 		_bot_trade(plan.player)
 	bot_trades.clear()
@@ -379,6 +425,10 @@ func _finish(ranked: Array) -> void:
 
 # --- Arena draft ---
 func _draft() -> void:
+	for p in _alive():
+		if p.zero:
+			p.zero = false
+			Quests.add(p, "zero", 1)
 	var out: Array = []  # peers eliminated this round
 	for i in players.size():
 		var p = players[i]
@@ -425,7 +475,7 @@ func _draft() -> void:
 	order.sort_custom(func(a, b): return a.health < b.health)
 	waiting.clear()
 	for i in order.size():
-		var opens := 0.0 if order[i].prep else i * 2.0
+		var opens := 0.0 if order[i].prep or Quests.has(order[i], "wizard") else i * 2.0
 		order[i].prep = false
 		waiting.append({"player": order[i], "opens": opens, "bot": opens + randf_range(0.5, 6.0), "open": opens <= 0.0})
 	phase = "draft"
