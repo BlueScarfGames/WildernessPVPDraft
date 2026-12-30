@@ -11,6 +11,7 @@ var drag_act: Array = []  # set on bank cards, which can be dragged
 signal released(at: Vector2, act: Array)
 signal drag_changed(active: bool)
 static var dragging := false
+static var locked := false  # true while a full-screen choice is open
 var held := false
 var press_at := Vector2.ZERO
 var ghost  # the small copy that follows the mouse
@@ -45,10 +46,11 @@ func _ready() -> void:
 # the card you are on or its neighbours, and never blocks the mouse.
 func _show_preview() -> void:
 	_hide_preview()
-	if dragging:
+	if dragging or locked:
 		return
 	popup = CanvasLayer.new()
 	popup.layer = 5
+	popup.add_to_group("card_previews")
 	add_child(popup)
 	var big = get_script().new()
 	big.zoom = ZOOM

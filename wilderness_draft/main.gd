@@ -32,6 +32,7 @@ var clock: Label
 var roster: Roster
 var shop: Shop
 var quest_ui: QuestsUI
+var draft_cards: Array = []
 var watching := -1
 var info: Label
 var art: Scenery
@@ -168,6 +169,7 @@ func _card(parent: Node, id: String, zoom := 1.0) -> CardView:
 
 func _screen(heading: String) -> void:
 	title.text = heading
+	draft_cards.clear()
 	if menu:
 		menu.hide()
 	join_in = 0.0
@@ -280,7 +282,30 @@ func _show_gallery() -> void:
 			_card(flow, id).mouse_filter = Control.MOUSE_FILTER_PASS
 
 # --- In a match ---
+# Updates the arena cards where they are. Rebuilding them made previews flicker.
+func _refresh_draft() -> bool:
+	if state.mode != "shop" or draft_cards.is_empty() or draft_cards.size() != state.row.size():
+		return false
+	for i in draft_cards.size():
+		if draft_cards[i].id != state.row[i].id:
+			return false
+	title.text = state.head
+	join_in = state.get("join_in", 0.0)
+	info.text = "Time until you may draft: %.1fs" % join_in if join_in > 0.0 else state.info
+	if state.has("roster"):
+		roster.update(state.roster, state.you, state.view, state.has("spectating"))
+	if state.has("view"):
+		watching = state.view
+	art.show_scene(state.mode, state.data.duplicate())
+	for i in draft_cards.size():
+		draft_cards[i].disabled = not state.row[i].on
+		draft_cards[i].stamp = state.row[i].stamp
+		draft_cards[i].queue_redraw()
+	return true
+
 func _render() -> void:
+	if _refresh_draft():
+		return
 	_screen(state.head)
 	info.text = state.info
 	join_in = state.get("join_in", 0.0)
@@ -322,6 +347,8 @@ func _render() -> void:
 			else:
 				card = _card(pair[0], item.id)
 			index += 1
+			if state.mode == "shop":
+				draft_cards.append(card)
 			card.disabled = not item.on
 			card.stamp = item.stamp
 			if state.has("inventory"):

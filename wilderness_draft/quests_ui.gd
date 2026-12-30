@@ -1,6 +1,7 @@
 extends Control
 # Quest pages on the bank counters, hover review, and the offer screen.
 const Quests = preload("res://quests.gd")
+const CardView = preload("res://card.gd")
 const SPOTS := [Rect2(74, 213, 58, 68), Rect2(215, 213, 58, 68)]
 signal chosen(ids: Array)
 var quests: Array = []
@@ -18,6 +19,9 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	accept = _button("Accept", 325, func(): chosen.emit(picked.duplicate()))
 	skip = _button("Skip", 709, func(): chosen.emit([]))
+	visibility_changed.connect(func():
+		if not visible:
+			CardView.locked = false)
 
 func _button(text: String, x: float, action: Callable) -> Button:
 	var b := Button.new()
@@ -41,6 +45,9 @@ func _refresh() -> void:
 	var open := not offer.is_empty()
 	mouse_filter = Control.MOUSE_FILTER_STOP if open else Control.MOUSE_FILTER_IGNORE
 	accept.visible = open
+	CardView.locked = open  # no card previews over the quest pages
+	if open:
+		get_tree().call_group("card_previews", "queue_free")
 	skip.visible = open and not forced
 	accept.disabled = picked.is_empty() or (forced and picked.size() < 2)
 	queue_redraw()
