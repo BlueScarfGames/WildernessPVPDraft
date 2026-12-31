@@ -293,7 +293,7 @@ func _refresh_draft() -> bool:
 	join_in = state.get("join_in", 0.0)
 	info.text = "Time until you may draft: %.1fs" % join_in if join_in > 0.0 else state.info
 	if state.has("roster"):
-		roster.update(state.roster, state.you, state.view, state.has("spectating"))
+		roster.update(state.roster, state.you, state.view, state.has("spectating"), state.get("foe", -1))
 	if state.has("view"):
 		watching = state.view
 	art.show_scene(state.mode, state.data.duplicate())
@@ -313,7 +313,7 @@ func _render() -> void:
 		info.text = "Time until you may draft: %.1fs" % join_in
 	var spectating: bool = state.has("spectating")
 	if state.has("roster"):
-		roster.update(state.roster, state.you, state.view, spectating)
+		roster.update(state.roster, state.you, state.view, spectating, state.get("foe", -1))
 		roster.show()
 	if state.has("view") and state.view != watching:
 		watching = state.view

@@ -15,6 +15,7 @@ var done: Array = []
 var draft_count := 0
 var phase := ""
 var clock := 0.0
+var matchups: Array = []  # next round, decided early: [a, b], or [a] for a bye
 var bot_trades: Array = []  # {player, at}: when each bot visits the bank
 var spectators := {}  # peer -> {view, me}
 var last := {}        # player index -> their latest screen
@@ -31,6 +32,7 @@ func start(humans: Array) -> void:  # [[peer, class], ...]
 		p.name = ("Player %d" if human else "Bot %d") % (i + 1)
 		p.hand.assign(Cards.STARTERS[p.cls])
 		players.append(p)
+	_pair()
 	_inventory()
 
 func _alive() -> Array:
@@ -134,7 +136,7 @@ func _tell(p, head: String, info: String, mode: String, data := {}, row := [], b
 	var index := players.find(p)
 	var roster := _roster()
 	var state := {"head": head, "info": info, "mode": mode, "data": data, "row": row, "bag": bag,
-		"time": clock if time < 0.0 else time, "roster": roster, "you": index, "view": index}
+		"time": clock if time < 0.0 else time, "roster": roster, "you": index, "view": index, "foe": _next_foe(p, mode)}
 	state.merge(extra)
 	last[index] = {"state": state, "at": Time.get_ticks_msec()}  # kept for spectators, bots too
 	if p.peer != 0:
@@ -367,11 +369,12 @@ func _start_round() -> void:
 			_portal(p, p.bag.pop_back() if not p.bag.is_empty() else p.hand.pop_back())
 	phase = "combat"
 	fights.clear()
-	var pool := _alive()
-	pool.shuffle()
-	while pool.size() >= 2:
-		var a = pool.pop_back()
-		var b = pool.pop_back()
+	for matchup in matchups:
+		if matchup.size() == 1:
+			_tell(matchup[0], "You have no opponent this round", "", "bank", {"me": _face(matchup[0])})
+			continue
+		var a = matchup[0]
+		var b = matchup[1]
 		if a.peer == 0 and b.peer == 0 and spectators.is_empty():
 			Rules.auto_fight(a, b)
 			continue
@@ -380,8 +383,23 @@ func _start_round() -> void:
 		var f := {"a": a, "b": b, "turn": Rules.goes_first(a, b), "time": 0.0, "over": false}
 		fights.append(f)
 		_advance(f, "Fight!")
+
+func _pair() -> void:
+	matchups.clear()
+	var pool := _alive()
+	pool.shuffle()
+	while pool.size() >= 2:
+		matchups.append([pool.pop_back(), pool.pop_back()])
 	for p in pool:
-		_tell(p, "You have no opponent this round", "", "bank", {"me": _face(p)})
+		matchups.append([p])
+
+# Who to mark in the sidebar: only while banking or drafting.
+func _next_foe(p, mode: String) -> int:
+	if mode == "bank" or mode == "shop":
+		for matchup in matchups:
+			if matchup.size() == 2 and p in matchup:
+				return players.find(matchup[1] if matchup[0] == p else matchup[0])
+	return -1
 
 func _play(f: Dictionary, index: int) -> void:
 	var a = f.turn
@@ -451,6 +469,7 @@ func _draft() -> void:
 	if ranked.size() <= 1:
 		_finish(ranked)
 		return
+	_pair()
 	draft_count += 1
 	var unlocks := {2: 2, 4: 3, 6: 4, 8: 5}
 	if unlocks.has(draft_count):

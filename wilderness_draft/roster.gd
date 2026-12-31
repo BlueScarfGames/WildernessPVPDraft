@@ -6,9 +6,11 @@ var players: Array = []
 var you := -1
 var view := -1
 var spectating := false
+var foe := -1  # your next opponent
 var heights := {}  # player index -> current y, so icons slide between ranks
 
-func update(list: Array, own: int, watched: int, watching: bool) -> void:
+func update(list: Array, own: int, watched: int, watching: bool, next_foe := -1) -> void:
+	foe = next_foe
 	players = list
 	you = own
 	view = watched
@@ -31,6 +33,19 @@ func _gui_input(event: InputEvent) -> void:
 
 func _text(pos: Vector2, text: String, font_size: int, color := Color.WHITE) -> void:
 	draw_string(ThemeDB.fallback_font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, size.x - pos.x, font_size, color)
+
+# Red frame with crossed swords.
+func _next_opponent(y: float) -> void:
+	draw_rect(Rect2(0, y, size.x, SLOT - 6), Color("e30f17"), false, 6)
+	var c := Vector2(8, y + 47)
+	for side in [-1.0, 1.0]:
+		var tip := c + Vector2(20 * side, -22)
+		var hilt := c + Vector2(-13 * side, 14)
+		draw_line(hilt, tip, Color("20242a"), 9)
+		draw_line(hilt, tip, Color("cfd6de"), 6)
+		draw_line(hilt + Vector2(-7 * side, -8), hilt + Vector2(8 * side, 8), Color("a3392f"), 5)
+		draw_line(hilt, hilt + Vector2(-8 * side, 9), Color("6b3b22"), 5)
+		draw_circle(hilt + Vector2(-9 * side, 10), 4, Color("f0a030"))
 
 func _draw() -> void:
 	for i in heights:
@@ -59,3 +74,5 @@ func _draw() -> void:
 		_text(Vector2(64, y + 66), "CL %d AGI %d Gold %d" % [p.cl, p.agi, p.gold], 11, fade)
 		if spectating and alive:
 			_text(Vector2(64, y + 84), "Watching" if i == view else "Click to watch", 11, edge)
+		if i == foe and alive:
+			_next_opponent(y)
