@@ -200,6 +200,8 @@ func receive(peer: int, msg: Array) -> void:
 		p.offer = []
 		_show_inventory(p)
 		return
+	if phase == "inventory" and not p.offer.is_empty():
+		return  # choose or skip the quest first
 	if phase == "combat" and msg.size() == 2 and str(msg[0]) == "play" and typeof(n) == TYPE_INT:
 		for f in fights:
 			if not f.over and f.turn == p and n >= 0 and n < p.queue.size():

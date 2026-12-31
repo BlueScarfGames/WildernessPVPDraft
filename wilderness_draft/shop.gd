@@ -11,6 +11,7 @@ var grid: GridContainer
 var market: Array = []
 var gold := 0
 var sold := false
+var buttons: Array = []
 var full := false
 var heading: Label
 var sell_text: Label
@@ -22,10 +23,12 @@ func _ready() -> void:
 	done.position = Vector2(830, 420)
 	done.size = Vector2(210, 62)
 	add_child(done)
+	buttons.append(done)
 	var open := _button("Marketplace", _open)
 	open.position = Vector2(830, 500)
 	open.size = Vector2(210, 52)
 	add_child(open)
+	buttons.append(open)
 	sell = _stone()
 	sell.position = Vector2(830, 562)
 	sell.size = Vector2(210, 290)
@@ -90,6 +93,12 @@ func update(new_market: Array, new_gold: int, has_sold: bool, is_full := false) 
 	gold = new_gold
 	if window.visible:
 		_fill()
+
+func set_blocked(on: bool) -> void:
+	for button in buttons:
+		button.disabled = on
+	if on:
+		window.hide()
 
 func is_over_sell(at: Vector2) -> bool:
 	return visible and not window.visible and sell.get_global_rect().has_point(at)

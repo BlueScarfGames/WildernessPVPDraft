@@ -100,6 +100,7 @@ func _ready() -> void:
 	add_child(quest_ui)
 	quest_ui.chosen.connect(func(ids): to_server.rpc_id(1, ["quest", ids]))
 	quest_ui.blocker = shop.window
+	quest_ui.blocked.connect(shop.set_blocked)
 	quest_ui.hide()
 	menu = MainMenu.new()
 	add_child(menu)

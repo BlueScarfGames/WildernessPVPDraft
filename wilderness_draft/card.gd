@@ -11,6 +11,7 @@ var drag_act: Array = []  # set on bank cards, which can be dragged
 signal released(at: Vector2, act: Array)
 signal drag_changed(active: bool)
 static var dragging := false
+static var view_only := false
 static var locked := false  # true while a full-screen choice is open
 var held := false
 var press_at := Vector2.ZERO
@@ -73,7 +74,7 @@ func _hide_preview() -> void:
 
 # Bank cards handle their own mouse: a short press is a click, moving drags.
 func _gui_input(event: InputEvent) -> void:
-	if drag_act.is_empty():
+	if drag_act.is_empty() or view_only:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:

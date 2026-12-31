@@ -4,6 +4,9 @@ const Quests = preload("res://quests.gd")
 const CardView = preload("res://card.gd")
 const SPOTS := [Rect2(74, 213, 58, 68), Rect2(215, 213, 58, 68)]
 signal chosen(ids: Array)
+signal blocked(on: bool)
+var concealed := false
+var hider: Button
 var quests: Array = []
 var offer: Array = []
 var forced := false
@@ -17,11 +20,14 @@ var blocker: Control  # the Marketplace window, which should cover the pages
 func _ready() -> void:
 	page = load("res://art/quest_page.png")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	accept = _button("Accept", 325, func(): chosen.emit(picked.duplicate()))
-	skip = _button("Skip", 709, func(): chosen.emit([]))
+	hider = _button("Hide", 130, _toggle)
+	accept = _button("Accept", 515, func(): chosen.emit(picked.duplicate()))
+	skip = _button("Skip", 901, func(): chosen.emit([]))
 	visibility_changed.connect(func():
 		if not visible:
-			CardView.locked = false)
+			CardView.locked = false
+			CardView.view_only = false
+			blocked.emit(false))
 
 func _button(text: String, x: float, action: Callable) -> Button:
 	var b := Button.new()
@@ -43,14 +49,25 @@ func update(mine: Array, offered: Array, must: bool) -> void:
 
 func _refresh() -> void:
 	var open := not offer.is_empty()
-	mouse_filter = Control.MOUSE_FILTER_STOP if open else Control.MOUSE_FILTER_IGNORE
-	accept.visible = open
-	CardView.locked = open  # no card previews over the quest pages
-	if open:
-		get_tree().call_group("card_previews", "queue_free")
-	skip.visible = open and not forced
+	if not open:
+		concealed = false
+	var showing := open and not concealed
+	mouse_filter = Control.MOUSE_FILTER_STOP if showing else Control.MOUSE_FILTER_IGNORE
+	accept.visible = showing
+	skip.visible = showing and not forced
+	hider.visible = open
+	hider.text = "Unhide" if concealed else "Hide"
 	accept.disabled = picked.is_empty() or (forced and picked.size() < 2)
+	CardView.locked = showing  # no card previews over the quest pages
+	CardView.view_only = open  # look, but don't touch, until a choice is made
+	blocked.emit(open)
+	if showing:
+		get_tree().call_group("card_previews", "queue_free")
 	queue_redraw()
+
+func _toggle() -> void:
+	concealed = not concealed
+	_refresh()
 
 func _card_at(i: int) -> Rect2:
 	return Rect2(23 + i * 431, 247, 386, 466)
@@ -113,7 +130,7 @@ func _draw() -> void:
 			draw_circle(c, 19, Color("ff3b3b"))
 			draw_line(c + Vector2(-8, -8), c + Vector2(8, 8), Color.WHITE, 5)
 			draw_line(c + Vector2(8, -8), c + Vector2(-8, 8), Color.WHITE, 5)
-	if not offer.is_empty():
+	if not offer.is_empty() and not concealed:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.82))
 		var title := "I have a Quest for You!"
 		draw_string_outline(font, Vector2(0, 120), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 68, 12, Color.BLACK)
